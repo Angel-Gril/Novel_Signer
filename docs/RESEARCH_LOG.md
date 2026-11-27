@@ -3388,6 +3388,14 @@ wrapper/target `+0x2888d0 -> +0x2613e4`；该 VM call、wrapper、target 均未�
 78 个祖先类状态名与新增源码语法检查通过。本轮未额外执行完整 `--replay` CLI、
 Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描器单测未重试、不记为通过。
 
+### 2026-11-28 雷电实例中的 reader 安装包核对
+
+证据等级为 `Sample verified`。只读打开雷电用户数据分区，从 Android 的 `system/packages.xml` 找到 `com.dragon.read` 的安装目录和版本号 `72532`。该目录仅有一份 APK。安装的 `base.apk` 长 135258081 字节，SHA-256 为 `95889d1a1ad0b11ed2451eedf0389516e1382640182026e82eb515e04fbc04fd`，与三份本地 APK 样本均一致。
+
+对摘要相同的本地样本执行 `apksigner verify --verbose --print-certs SAMPLE.apk`，v1、v2、v3 均通过。唯一签名者的证书 SHA-256 为 `1a5a89132e82ed5b9b2aa05cbf138b6a00096326cf90a1c17480aa0af1f0a163`，与包管理记录中该应用引用的证书 DER 摘要一致。此对照确认了本机样本的身份。发行渠道仍缺独立来源验证。
+
+该实例中五份日期标为 11 月 2 日的 VM9 日志均为零字节。现有回放的最后一条已验证事件仍是第三十条返回，第三十一条返回及其后的停点仍需运行记录。[回放证据摘要](../platforms/bytedance/tomato/evidence/callback30_pthread_checkpoint_20261127.json)
+
 ### 2026-11-27 第三十条回调停点与独立 pthread 对照
 
 证据等级为 `Sample verified`。已保存的相邻报告记录了第三十条回调返回和一次匹配的 libc 解锁。回放停在第三十一条进入前，第三十一条返回及第三十二条停点仍缺运行证据。归档摘要包含两份本地报告的 SHA-256。[证据摘要](../platforms/bytedance/tomato/evidence/callback30_pthread_checkpoint_20261127.json)
