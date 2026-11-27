@@ -3388,6 +3388,18 @@ wrapper/target `+0x2888d0 -> +0x2613e4`；该 VM call、wrapper、target 均未�
 78 个祖先类状态名与新增源码语法检查通过。本轮未额外执行完整 `--replay` CLI、
 Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描器单测未重试、不记为通过。
 
+### 2026-11-28 第三十四条第二份默认栈字符串析构
+
+证据等级为 `Sample verified`。新增私有观察器连续执行第三十四条 `0x2884cc -> 0x2484b8`，返回 VM 后停在第三十五条入口前，下一游标为 `0x10b5c4`。下一包装器及目标仍为 `0x2884cc`、`0x2484b8`，其参数对象身份尚未核验。完整前序报告逐字段相等，前 33 条账本记录一致。[证据摘要](../platforms/bytedance/tomato/evidence/callback34_second_default_string_destructor_checkpoint_20261128.json)
+
+本次参数与第二份默认字符串的原始构造记录对应：对象及载荷地址相等，栈对象头部和八字节载荷逐字节相等，length=0、capacity=8，载荷具有当前存活的八字节分配记录。原始析构函数执行一次 free PLT 和一次匹配的 Bionic free，依次写回 vtable、清零 payload 指针并从原库常量恢复 capacity/length。栈对象未被释放，deleting destructor 和 operator delete 未进入。
+
+新窗口接管第三十三条已释放载荷的访问检查，只允许原生分配器在本次已验证 free 内访问两块已释放载荷，并继续保护第三十三条对象的重置头部。分配账本仅移除本次载荷；前一载荷继续保持已释放状态，缓存标识字符串、引用计数、递归锁和其他存活分配保持。descriptor、相邻字节、SP 和被调用者保存寄存器均通过检查。
+
+新增窗口含 688 个指令观察点、71 次写入，包含返回后的调度段。原始 malloc/free/gc/flush 计数由 653/330/4/10 变为 653/331/4/10，无新增显式服务或 allocator gc/flush。私有报告校验器通过完整前序投影与 22 种损坏报告拒绝检查；通用校验器输出 `returned=34 next_unentered=35`。新增 27 项合成观察器检查覆盖两块已释放载荷、libc 内外访问、相邻范围重叠、保留头部写入拒绝及下游观察器转发。这些检查验证观察器，连续主路径提供原始 Bionic 执行证据。
+
+原始观察器、报告、访问检查和日志保留本地，摘要记录七份来源的 SHA-256。第三十三条已归档的七份来源哈希保持。结论限于离线受控样本；第三十五条未进入，完整独立 signer、线上接受和主机并发仍未验证。
+
 ### 2026-11-28 第三十三条默认栈字符串析构
 
 证据等级为 `Sample verified`。新增私有观察器连续执行第三十三条 `0x2884cc -> 0x2484b8`，返回 VM 后停在第三十四条入口前，下一游标为 `0x10b5a4`。下一包装器及目标仍为 `0x2884cc`、`0x2484b8`，但其参数对象身份尚未核验。完整前序报告逐字段相等，前 32 条账本记录一致。[证据摘要](../platforms/bytedance/tomato/evidence/callback33_default_stack_string_destructor_checkpoint_20261128.json)
