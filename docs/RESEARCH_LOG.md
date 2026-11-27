@@ -3396,6 +3396,14 @@ Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描�
 
 该实例中五份日期标为 11 月 2 日的 VM9 日志均为零字节。现有回放的最后一条已验证事件仍是第三十条返回，第三十一条返回及其后的停点仍需运行记录。[回放证据摘要](../platforms/bytedance/tomato/evidence/callback30_pthread_checkpoint_20261127.json)
 
+### 2026-11-28 临时雷电实例的客户端冷启动
+
+证据等级为 `Sample verified`。临时 Android API 28 实例上安装的 APK 与上节样本的 SHA-256 一致。从桌面入口启动后，`am start -W` 等待 13606 ms 后返回 `timeout`。在随后保存的 2353 行 `startup_extended.log` 中，第 62 行记录主进程启动，第 75 行记录进程绑定。第 1461、1465、1478 行在同一主线程上依次记录 `SplashActivity` 的 `onCreate`、`onStart`、`onResume`。
+
+延长采集后的焦点查询指向 `com.android.systemui` 的无响应弹窗。日志中没有该客户端的 `Displayed` 或 `am_activity_launch_time` 事件，首帧显示情况仍未知。本次日志也未找到能对应前 30 条回调的账本、第 31 条返回或其后停点的记录。
+
+用 `Get-FileHash startup_extended.log -Algorithm SHA256` 可核对原始日志摘要 `9e3e4e81d3bc49cca2566c57e5710b2d5efc130fbf927ecf1cfdafa6100b757c`。用 `rg -n 'am_(proc_start|proc_bound|on_(create|start|resume)_called):.*com\.dragon\.read' startup_extended.log` 可复核上述五条事件。
+
 ### 2026-11-27 第三十条回调停点与独立 pthread 对照
 
 证据等级为 `Sample verified`。已保存的相邻报告记录了第三十条回调返回和一次匹配的 libc 解锁。回放停在第三十一条进入前，第三十一条返回及第三十二条停点仍缺运行证据。归档摘要包含两份本地报告的 SHA-256。[证据摘要](../platforms/bytedance/tomato/evidence/callback30_pthread_checkpoint_20261127.json)
