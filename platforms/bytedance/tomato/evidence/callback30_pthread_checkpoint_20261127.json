@@ -1,0 +1,39 @@
+{
+  "evidence_label": "Sample verified",
+  "callback_report": {
+    "previous_report_sha256": "afee026afd2dc83fca127912c771b37f8684a5117d1e9f6ee9f1e77a83b15e5e",
+    "current_report_sha256": "8d3bbdb490fc29aba816bfba27484f09d5a7d7d15b9548754669ed8ee44c9b4a",
+    "returned_callback": 30,
+    "next_unentered_callback": 31,
+    "observed_matching_libc_unlocks_in_callback": 1,
+    "component_unlock_paths_tested": 6,
+    "component_corruption_cases_rejected": 27,
+    "offline_report_mutations_rejected": 9
+  },
+  "independent_pthread_fixture": {
+    "guest": "Android 15 x86_64 QEMU, two vCPUs",
+    "interval": "owner futex timeout syscall exit to next monotonic sample",
+    "same_boot_capture_sha256": "0e2b7470b958d86c97d8532e238347670a232c2a03d792abce60dc7bd3798000",
+    "run_order": ["off", "on", "on", "off"],
+    "windows_per_run": 60,
+    "off_median_ms": 0.0778,
+    "on_median_ms": 3.09585,
+    "median_of_paired_on_minus_off_ms": 3.02405,
+    "paired_windows_with_larger_on_interval": 120,
+    "same_boot_traced_windows": {
+      "windows": 120,
+      "two_stop_windows": 120,
+      "second_stop_longer": 5,
+      "at_least_one_cross_cpu_resume": 3,
+      "second_stop_longer_and_cross_cpu_resume": 0
+    },
+    "historical_traced_windows": {
+      "capture_sha256": "f1fb43c48741864201f75d13fab5b702bce0d0635acbdfc702a374df8e8b004c",
+      "windows": 60,
+      "two_stop_windows": 60,
+      "second_stop_longer": 2,
+      "at_least_one_cross_cpu_resume": 2,
+      "second_stop_longer_and_cross_cpu_resume": 0
+    }
+  }
+}

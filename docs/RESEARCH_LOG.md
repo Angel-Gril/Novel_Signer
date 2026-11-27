@@ -3388,6 +3388,16 @@ wrapper/target `+0x2888d0 -> +0x2613e4`；该 VM call、wrapper、target 均未�
 78 个祖先类状态名与新增源码语法检查通过。本轮未额外执行完整 `--replay` CLI、
 Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描器单测未重试、不记为通过。
 
+### 2026-11-27 第三十条回调停点与独立 pthread 对照
+
+证据等级为 `Sample verified`。已保存的相邻报告记录了第三十条回调返回和一次匹配的 libc 解锁。回放停在第三十一条进入前，第三十一条返回及第三十二条停点仍缺运行证据。归档摘要包含两份本地报告的 SHA-256。[证据摘要](../platforms/bytedance/tomato/evidence/callback30_pthread_checkpoint_20261127.json)
+
+有两份原始报告时，可运行 `python check_recorded_callback_boundary.py PREVIOUS.json CANDIDATE.json --returned 30`。该工具检查前序账本、返回标志和随后停点在两份报告中的一致性。[离线校验器](../platforms/bytedance/tomato/python/check_recorded_callback_boundary.py)
+
+独立 pthread 夹具在同一次双核 Android 15 x86_64 QEMU 启动中按关、开、开、关运行 strace。120 对窗口从持锁线程的 futex 超时退出量到下一次单调时钟采样，配对差值中位数为 3.024 ms。两份采集分别有 120 和 60 个跟踪窗口，第二次暂停更长的 7 个窗口均在各次暂停前所在的 CPU 上恢复。此计时结果仅描述该模拟客体。
+
+运行 `python compare_pthread_mutex_strace.py COMPARE.log --resume-cpus` 可复算同次启动记录，`python analyze_pthread_mutex_schedule.py HISTORICAL.log --resume-cpus` 可复算历史记录。将 `PTHREAD_TRACE_DIR` 指向四份原始日志所在目录后，运行 `python test_pthread_recursive_mutex_trace.py -v` 可执行完整回归套件。[夹具、分析器与测试](../platforms/bytedance/tomato/python/pthread_trace/)
+
 
 ### 2026-11-25：五参数格式化值作为第九个 JSON 字符串节点的独立副本
 
