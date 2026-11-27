@@ -10,6 +10,9 @@ IDENTITY = ("callsite_offset", "cursor_offset", "wrapper_offset", "target_offset
 
 
 def boundary(window):
+    has_completed_callbacks = bool(window["executed_VM_callbacks"])
+    if "callback_returned" in window and window["callback_returned"] is not has_completed_callbacks:
+        raise ValueError("callback_returned disagrees with the completed callback count")
     following = window["next_VM_callback_before_execution"]
     if window["stop_reason"] != "next_VM_callback_before_execution":
         raise ValueError("report stopped for a different reason")
@@ -35,6 +38,12 @@ def check(previous, candidate, ordinal):
         raise ValueError(f"candidate records {len(ledger)} callbacks, expected {ordinal}")
     if json.dumps(ledger[:-1], sort_keys=True) != json.dumps(prior, sort_keys=True):
         raise ValueError("earlier callback records changed")
+    for position, record in enumerate(ledger, start=1):
+        if not isinstance(record, dict):
+            raise ValueError(f"callback {position} is not a record")
+        for key in ("returned", "wrapper_returned_to_VM"):
+            if key in record and record[key] is not True:
+                raise ValueError(f"callback {position} has an unconfirmed {key} flag")
     expected = boundary(before)
     completed = ledger[-1]
     if any(completed.get(key) != expected[key] for key in IDENTITY):
