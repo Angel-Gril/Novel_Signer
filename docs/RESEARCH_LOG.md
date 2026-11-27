@@ -3388,6 +3388,18 @@ wrapper/target `+0x2888d0 -> +0x2613e4`；该 VM call、wrapper、target 均未�
 78 个祖先类状态名与新增源码语法检查通过。本轮未额外执行完整 `--replay` CLI、
 Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描器单测未重试、不记为通过。
 
+### 2026-11-28 第三十三条默认栈字符串析构
+
+证据等级为 `Sample verified`。新增私有观察器连续执行第三十三条 `0x2884cc -> 0x2484b8`，返回 VM 后停在第三十四条入口前，下一游标为 `0x10b5a4`。下一包装器及目标仍为 `0x2884cc`、`0x2484b8`，但其参数对象身份尚未核验。完整前序报告逐字段相等，前 32 条账本记录一致。[证据摘要](../platforms/bytedance/tomato/evidence/callback33_default_stack_string_destructor_checkpoint_20261128.json)
+
+入口探针确认本次对象是早先默认构造的栈字符串：length=0、capacity=8，载荷仍属于当前存活分配，且与缓存标识字符串及其他保留区域分离。原始析构函数依次写回 vtable、清零 payload 指针、从原库常量恢复 capacity/length；执行一次原始 free PLT 和一次匹配的 Bionic free，并进入一次原始 allocator flush。分配账本仅增加一次载荷释放，栈对象未被释放，deleting destructor 和 operator delete 未进入。释放后的载荷不再作为存活字节比较，原生读写只允许出现在该次 libc free 内。
+
+新增窗口含 1357 个指令观察点、161 次写入，包含返回后的调度段。缓存标识字符串、引用计数、已解锁的递归锁及其他存活分配保持；descriptor、相邻字节、SP 和被调用者保存寄存器通过检查。原始分配器计数由 malloc/free/gc/flush=653/329/4/9 变为 653/330/4/10，无新增显式服务调用。
+
+私有报告校验器通过完整前序投影与 20 种损坏报告拒绝检查；归档通用校验器输出 `returned=33 next_unentered=34`。本轮重新执行同一原生析构组件的 16 项双基址 native/model 对照和 10 项失败回滚检查，均通过；这些组件测试使用显式合成 free 服务，连续主路径执行原始 Bionic 分配器。入口对象身份确认后，主动停止第一次尚在初始化的试跑，加入精确身份断言并完整重跑；该中止试跑不计为执行证据。
+
+原始观察器、报告与日志保留本地，摘要记录七份来源的 SHA-256。全库 706 份 Python 源码编译检查、6 项公开数据扫描器测试和 4 项 Rust 单测通过。结论限于离线受控样本；第三十四条未进入，完整独立 signer、线上接受与主机并发仍未验证。
+
 ### 2026-11-28 第三十二条缓存字符串作用域退出
 
 证据等级为 `Sample verified`。新增私有观察器连续执行第三十二条 `0x288540 -> 0x26c9d0` 并返回 VM，随后停在第三十三条入口前。下一游标为 `0x10b584`，下一包装器及目标分别为 `0x2884cc`、`0x2484b8`。完整前序报告逐字段相等，前 31 条账本记录一致。[证据摘要](../platforms/bytedance/tomato/evidence/callback32_identifier_scope_leave_checkpoint_20261128.json)

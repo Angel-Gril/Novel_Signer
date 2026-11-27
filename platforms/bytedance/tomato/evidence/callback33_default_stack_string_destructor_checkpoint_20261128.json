@@ -1,0 +1,62 @@
+{
+  "evidence_label": "Sample verified",
+  "returned_callback": 33,
+  "next_unentered_callback": 34,
+  "callback_cursor": "0x10b584",
+  "next_cursor": "0x10b5a4",
+  "stop_PC": "main:0x16aa48",
+  "wrapper_offset": "0x2884cc",
+  "target_offset": "0x2484b8",
+  "next_wrapper_offset": "0x2884cc",
+  "next_target_offset": "0x2484b8",
+  "full_parent_projection_equal": true,
+  "prior_callbacks_equal": 32,
+  "instruction_observations_including_dispatch": 1357,
+  "native_write_observations_including_dispatch": 161,
+  "original_default_stack_string_verified": true,
+  "length_at_entry": 0,
+  "owned_payload_capacity_at_entry": 8,
+  "payload_free_count": 1,
+  "original_libc_flush_entries": 1,
+  "header_write_observations": [
+    {
+      "PC": "main:0x2484d4",
+      "object_offset": 0,
+      "width": 8
+    },
+    {
+      "PC": "main:0x2484e0",
+      "object_offset": 16,
+      "width": 8
+    },
+    {
+      "PC": "main:0x2484ec",
+      "object_offset": 8,
+      "width": 8
+    }
+  ],
+  "stack_object_not_deallocated": true,
+  "cached_identifier_and_other_live_allocations_preserved": true,
+  "new_explicit_service_calls": 0,
+  "damaged_reports_rejected": 20,
+  "independent_destructor_native_model_controls_passed": 16,
+  "independent_rollback_controls_passed": 10,
+  "raw_allocator_counts_at_stop": {
+    "malloc": 653,
+    "free": 330,
+    "gc": 4,
+    "flush": 10
+  },
+  "local_source_sha256": {
+    "advance_thirtysecond_identifier_scope_leave_callback_20261128.json": "ec7b35f814fc51cda5a59b54db5ffdd322eae1f788bb7c602bef0a5c1c63ad55",
+    "advance_thirtythird_stack_string_destructor_callback_20261128.py": "6056b365d5304464ce0619c626f1e3d0bff7bd67cab819eeaf19473f498a1eb7",
+    "advance_thirtythird_stack_string_destructor_callback_20261128.json": "413fa95c9cf64af5e7aeee965eb514b9adf71f609b6cd7312e74199a96f1f3d6",
+    "advance_thirtythird_stack_string_destructor_callback_20261128_retry1.log": "356e3f21c8b2e294cec5dcf4d8aa1839712b7ae6267afa9e5374b7cfdfdcab1b",
+    "validate_thirtythird_stack_string_destructor_report_20261128.py": "29c1910adcd20a10e353ceb21432b2cc5d984f391830e392d707947bcbcc2037",
+    "thirtythird_destructor_component_controls_20261128.log": "f02f304f0bbc3736cee4be074bb68e68fd28cc32405b44068d1b5d308a7a1913",
+    "inspect_thirtythird_entry_20261128.log": "fe65e3d26548caedc68b2bb9c81d1aa1b596b8432d1fcd07f2947782f5295a2b"
+  },
+  "complete_standalone_signer_verified": false,
+  "online_acceptance_verified": false,
+  "host_concurrency_verified": false
+}
