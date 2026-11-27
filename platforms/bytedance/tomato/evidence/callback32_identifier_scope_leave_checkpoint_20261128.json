@@ -1,0 +1,42 @@
+{
+  "evidence_label": "Sample verified",
+  "returned_callback": 32,
+  "next_unentered_callback": 33,
+  "callback_cursor": "0x10b55c",
+  "next_cursor": "0x10b584",
+  "stop_PC": "main:0x16aa48",
+  "wrapper_offset": "0x288540",
+  "target_offset": "0x26c9d0",
+  "next_wrapper_offset": "0x2884cc",
+  "next_target_offset": "0x2484b8",
+  "full_parent_projection_equal": true,
+  "prior_callbacks_equal": 31,
+  "instruction_observations_including_dispatch": 718,
+  "native_write_observations_including_dispatch": 66,
+  "matching_libc_unlock_entries": 1,
+  "recursive_state_and_owner_match_independent_calculation": true,
+  "reference_count_before": 1,
+  "reference_count_at_next_boundary": 1,
+  "cached_identifier_remains_live": true,
+  "new_allocator_events": 0,
+  "new_explicit_service_calls": 0,
+  "damaged_reports_rejected": 13,
+  "independent_unlock_controls_passed": 2,
+  "raw_allocator_counts_at_stop": {
+    "malloc": 653,
+    "free": 329,
+    "gc": 4,
+    "flush": 9
+  },
+  "local_source_sha256": {
+    "advance_thirtyfirst_identifier_scope_callback_20261128.json": "6eaf2fa8ca342570569995a56dad351dce90bd0fd6d03d286bf81e08ccbeb809",
+    "advance_thirtysecond_identifier_scope_leave_callback_20261128.py": "ea973d3731e579a10a4734a85c43e69c75a85cb6032e229f9d412c5d7a38ab3a",
+    "advance_thirtysecond_identifier_scope_leave_callback_20261128.json": "ec7b35f814fc51cda5a59b54db5ffdd322eae1f788bb7c602bef0a5c1c63ad55",
+    "advance_thirtysecond_identifier_scope_leave_callback_20261128.log": "a8a3bfb59d71af04ddd00e6cee2e18160e492faa5976fc6dcc30ebfc73910c74",
+    "validate_thirtysecond_identifier_scope_leave_report_20261128.py": "fbadebfcb17128032262c026a065fccb5dd687df046ad04df790f12a13c1ada3",
+    "thirtysecond_unlock_component_controls_20261128.log": "e17b41a068b4e37d1b10acda84b96076811eaa0df43c18198c3ee00a2a366ab3"
+  },
+  "complete_standalone_signer_verified": false,
+  "online_acceptance_verified": false,
+  "host_concurrency_verified": false
+}
