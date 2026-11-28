@@ -3562,6 +3562,12 @@ foreach ($name in $names) {
 
 本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
 
+### 2026-11-28 冷启动时 Jato 原生库加载与主线程等待
+
+证据等级为 `Sample verified`。在同一份 `startup_extended.log` 中，第 1113 行记录 reader 进程 4035 的工作线程 4085 开始加载 `libjato.so`；第 1188 行该线程的加载调用返回非空句柄。两条记录相隔 7.930 秒，期间同线程没有其他同名加载调用记录。第 1181、1182 行显示该线程获取 `libart.so` 句柄得到零，并记录初始化错误。日志没有给出获取句柄失败的具体原因。
+
+加载返回 6 毫秒后，第 1190 行记录主线程在 `JatoNativeLoader.d()` 等待锁 6.400 秒，持锁方为工作线程 4085，持锁位置为 `Runtime.nativeLoad`。第 1191 行 `dvm_lock_sample` 对同一主线程、方法和持锁位置报告 6400 毫秒，两行描述同一次等待。此等待发生在下节所述的 82.910 秒主线程日志空档之后。现有证据能把这 6.400 秒定位到原生库加载期间的锁竞争，无法单独算出句柄错误对加载时间的影响。
+
 ### 2026-11-29 两次冷启动的分段耗时
 
 证据等级为 `Sample verified`。对照 11 月 28 日的 `startup_extended.log` 与 11 月 29 日的 `startup.log`，文件 SHA-256 均与各自冷启动记录一致。取同一启动请求的 ActivityManager `START`、主进程启动与绑定、启动页主线程生命周期事件，按日志时间戳计算相邻事件的间隔。首帧一列使用 `am_activity_launch_time` 事件的日志时间戳。
