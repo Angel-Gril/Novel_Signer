@@ -3562,6 +3562,19 @@ foreach ($name in $names) {
 
 本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
 
+### 2026-11-29 冷启动时采集主线程 CPU 与运行队列计数
+
+证据等级为 `Sample verified`，限于 POSIX shell 和模拟 procfs 输入。为补齐启动日志空档，可用[主线程采样脚本](../platforms/bytedance/tomato/sample_main_thread.sh)在已连接的设备上采集。设备端通过一次 ADB shell 会话等待目标主进程出现，再固定到该进程的主线程目录，默认约每秒取样一次，共 160 次。脚本不启动应用或模拟器。准备冷启动时，在归档仓库目录运行以下 PowerShell 命令，把 `$serial` 设为目标设备，将 CSV 保存在本地采集目录。
+
+```powershell
+adb -s $serial push platforms/bytedance/tomato/sample_main_thread.sh /data/local/tmp/reader-main-sample.sh
+adb -s $serial shell -T sh /data/local/tmp/reader-main-sample.sh com.dragon.read 160 > $captureCsv
+```
+
+第二条命令等待进程出现期间，从另一终端执行正常冷启动。若进程已经运行，脚本会直接采样该进程。输出含设备时间、开机秒数、PID、线程启动时刻和状态。相邻行 `user_ticks`、`system_ticks` 的增量是实际占用 CPU 的时钟滴答数；换算为秒需要设备的 `CLK_TCK`。当内核提供调度计数时，`runtime_ns` 记录累计运行时间，`runqueue_ns` 的正增量说明线程已可运行但在等 CPU。等待统计开关关闭或无法确认时，运行队列列为 `NA`。单个瞬时状态无法区分整个采样间隔中的锁等待与 I/O 等待。主线程的必需数据不可读或进程提前结束时，命令会以非零状态退出；文件可能包含此前成功采集的行。
+
+离线测试覆盖两行计数、调度统计不可用、进程中途退出和进程名不匹配。在有 POSIX `sh` 的环境可运行 `python -m unittest discover -s platforms/bytedance/tomato/python -p test_sample_main_thread.py` 复核。reader 设备的 procfs 权限及采样实际开销仍待测。
+
 ### 2026-11-28 主线程日志空档中的进程内存
 
 证据等级为 `Sample verified`。较早的 `startup.log` 在 01:52:21.608 结束，覆盖 82.910 秒主线程日志空档的前半段。对齐同一次启动的两份采集，短日志没有补出空档中的 reader 主线程事件。系统服务则在 01:51:38.068 和 01:52:02.549 对同一 reader 主进程采样。对应的两条 `am_pss` 记录在短日志第 203、346 行及延长日志第 190、316 行逐字相同。

@@ -1,3 +1,5 @@
+platforms/bytedance/tomato/sample_main_thread.sh text eol=lf
+
 # Binary types — never normalize
 *.so        binary
 *.apk       binary
