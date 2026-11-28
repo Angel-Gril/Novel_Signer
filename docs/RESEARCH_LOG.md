@@ -3500,6 +3500,12 @@ Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描�
 
 该实例中五份日期标为 11 月 2 日的 VM9 日志均为零字节。现有回放的最后一条已验证事件仍是第三十条返回，第三十一条返回及其后的停点仍需运行记录。[回放证据摘要](../platforms/bytedance/tomato/evidence/callback30_pthread_checkpoint_20261127.json)
 
+### 2026-11-28 原客户端声明的 instrumentation 入口
+
+证据等级为 `Static only`。对 SHA-256 为 `95889d1a1ad0b11ed2451eedf0389516e1382640182026e82eb515e04fbc04fd` 的 72532 版 APK 执行 `aapt dump xmltree SAMPLE.apk AndroidManifest.xml`，清单中唯一的 `instrumentation` 为 `CommonInstrumentation`，目标进程为 `com.dragon.read:smp`。
+
+用 Androguard 核对原包的 27 个顶层 DEX。`classes23.dex` 中的 `CommonInstrumentation.callApplicationOnCreate` 先调用父类，再按启动参数选择监听器。接口 `Lpu0/a;` 在这些 DEX 中仅有一个直接实现，位于 `classes21.dex`。该实现处理组件唤醒信息，创建 `PassData` 和 `WakeUpLog`。上述方法中未见 VM 回调进入、返回或停点的直接记录。此结果限于该清单入口及其直接监听器。第 38 条仍缺运行证据。
+
 ### 2026-11-28 临时雷电实例的客户端冷启动
 
 证据等级为 `Sample verified`。临时 Android API 28 实例上安装的 APK 与上节样本的 SHA-256 一致。从桌面入口启动后，`am start -W` 等待 13606 ms 后返回 `timeout`。在随后保存的 2353 行 `startup_extended.log` 中，第 62 行记录主进程启动，第 75 行记录进程绑定。第 1461、1465、1478 行在同一主线程上依次记录 `SplashActivity` 的 `onCreate`、`onStart`、`onResume`。
