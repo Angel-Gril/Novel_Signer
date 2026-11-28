@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 
@@ -18,7 +19,17 @@ def read_report(path):
             fields[key] = value
         return fields
 
-    return json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
+    def reject_constant(value):
+        raise ValueError("report contains a non-standard JSON number")
+
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("report contains a number outside the finite float range")
+        return number
+
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_fields,
+                      parse_constant=reject_constant, parse_float=finite_float)
 
 
 def boundary(window):
@@ -80,6 +91,8 @@ def main():
     args = parser.parse_args()
     try:
         check(read_report(args.previous), read_report(args.candidate), args.returned)
+    except RecursionError:
+        parser.exit(1, "UNVERIFIED: report nesting exceeds supported depth\n")
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         parser.exit(1, f"UNVERIFIED: {error}\n")
     print(f"report_consistent=true returned={args.returned} next_unentered={args.returned + 1}")

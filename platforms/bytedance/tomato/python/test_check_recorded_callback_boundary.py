@@ -160,6 +160,60 @@ class CommandLineTests(unittest.TestCase):
         self.assert_duplicate_rejected(lambda text: text.replace(
             '"target_entered": true', r'"target_entered": false, "target\u005fentered": true', 1))
 
+    def test_nonstandard_numeric_constants_are_rejected(self):
+        for number_text in ("NaN", "Infinity", "-Infinity"):
+            for side in (0, 1):
+                with self.subTest(number_text=number_text, side=side):
+                    documents = [json.dumps(report(1)), json.dumps(report(2))]
+                    documents[side] = '{"metadata": {"values": [' + number_text + ']}, ' + documents[side][1:]
+                    result = self.run_raw_check(*documents)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertRegex(result.stderr, r"^UNVERIFIED: .*non-standard JSON number")
+
+    def test_float_overflow_is_rejected(self):
+        for number_text in ("1e10000", "-1e10000"):
+            for side in (0, 1):
+                with self.subTest(number_text=number_text, side=side):
+                    documents = [json.dumps(report(1)), json.dumps(report(2))]
+                    documents[side] = '{"measurement": ' + number_text + ', ' + documents[side][1:]
+                    result = self.run_raw_check(*documents)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertRegex(result.stderr, r"^UNVERIFIED: .*finite float range")
+
+    def test_distinct_overflowing_history_values_cannot_compare_equal(self):
+        documents = [json.dumps(report(1)), json.dumps(report(2))]
+        for side, number_text in enumerate(("1e10000", "2e10000")):
+            documents[side] = documents[side].replace(
+                '"cursor_offset": "0"', '"measurement": ' + number_text + ', "cursor_offset": "0"', 1)
+        result = self.run_raw_check(*documents)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertRegex(result.stderr, r"^UNVERIFIED: .*finite float range")
+
+    def test_excessive_nesting_fails_without_traceback(self):
+        for side in (0, 1):
+            with self.subTest(side=side):
+                documents = [json.dumps(report(1)), json.dumps(report(2))]
+                documents[side] = '{"nested": ' + '[' * 10000 + '0' + ']' * 10000 + ', ' + documents[side][1:]
+                result = self.run_raw_check(*documents)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr.strip(), "UNVERIFIED: report nesting exceeds supported depth")
+
+    def test_finite_json_values_and_numeric_strings_are_accepted(self):
+        before, after = report(1), report(2)
+        values = [0, -17, 10 ** 100, 1.25, -2.5e20, 1.0e-200, None, True,
+                  "NaN", "Infinity", "-Infinity", "1e10000"]
+        for doc in (before, after):
+            doc["metadata"] = {"values": values}
+            doc["post_constructor_window"]["executed_VM_callbacks"][0]["values"] = values
+        result = self.run_check(before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "report_consistent=true returned=2 next_unentered=3")
+        self.assertEqual(result.stderr, "")
+
 
 if __name__ == "__main__":
     unittest.main()
