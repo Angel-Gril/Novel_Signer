@@ -3388,6 +3388,12 @@ wrapper/target `+0x2888d0 -> +0x2613e4`；该 VM call、wrapper、target 均未�
 78 个祖先类状态名与新增源码语法检查通过。本轮未额外执行完整 `--replay` CLI、
 Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描器单测未重试、不记为通过。
 
+### 2026-11-28 第三十七条空堆字符串作用域退出
+
+证据等级为 `Sample verified`。离线连续回放中，第 37 条回调调用了一次原始 libc 解锁函数，返回值为 0。此前由回放线程持有的递归锁已完全释放。空堆字符串及其载荷继续存活，入口和下一停点的引用计数均为 1。含返回后调度在内，共记录 788 个指令观察点和 64 次写入，分配器事件与显式服务调用的增量均为零。
+
+通用校验器输出 `returned=37 next_unentered=38`，下一游标为 `0x10b69c`。专用校验器确认前 36 条记录与上一份报告相同，完整前序投影一致，并拒绝了 23 份损坏报告。另有 70 个合成读写场景用于检验观察器。[证据摘要](../platforms/bytedance/tomato/evidence/callback37_empty_heap_string_scope_leave_checkpoint_20261128.json)
+
 ### 2026-11-28 第三十六条空堆字符串作用域入口
 
 证据等级为 `Sample verified`。新增私有观察器从第三十五条的冻结停点连续执行第三十六条 `0x288530 -> 0x26c858`，返回 VM 后停在第三十七条入口前。下一游标为 `0x10b674`，下一包装器及目标为 `0x288540`、`0x26c9d0`。完整第三十五条报告投影逐字段相等，前 35 条账本记录保持。[证据摘要](../platforms/bytedance/tomato/evidence/callback36_empty_heap_string_scope_checkpoint_20261128.json)

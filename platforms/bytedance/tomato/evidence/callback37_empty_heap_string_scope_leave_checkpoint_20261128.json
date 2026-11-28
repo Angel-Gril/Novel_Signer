@@ -1,0 +1,30 @@
+{
+  "evidence_label": "Sample verified",
+  "returned_callback": 37,
+  "next_unentered_callback": 38,
+  "next_cursor": "0x10b69c",
+  "prior_callbacks_equal": 36,
+  "full_parent_projection_equal": true,
+  "instruction_observations_including_dispatch": 788,
+  "native_write_observations_including_dispatch": 64,
+  "matching_libc_unlock_entries": 1,
+  "unlock_return_zero_verified": true,
+  "selected_mutex_fully_unlocked": true,
+  "counter_at_entry": 1,
+  "counter_at_next_boundary": 1,
+  "empty_heap_string_object_payload_and_reference_preserved": true,
+  "new_allocator_events": 0,
+  "new_explicit_service_calls": 0,
+  "damaged_reports_rejected": 23,
+  "synthetic_access_controls_passed": 70,
+  "local_source_sha256": {
+    "advance_thirtysixth_heap_object_scope_callback_20261128.json": "b6a0ea2a82b553a1cc0c74fcc839eb9af6d8aceca1134efd62a784b00851a08d",
+    "advance_thirtyseventh_heap_string_scope_leave_callback_20261128.json": "c992f6b730dbd5c59b5c7f4bfd47f6f8d026d620d535d8ff815cf90677cdf871",
+    "advance_thirtyseventh_heap_string_scope_leave_callback_20261128.log": "3f564540c26f3f162e028f1e71070f7684e4befe41c7215b71f84848bfead7b1",
+    "advance_thirtyseventh_heap_string_scope_leave_callback_20261128.py": "63b7eee7d73c7e506dbe5d00285ee1e6a65a57da420c878df85c558a2a4bfb41",
+    "validate_thirtyseventh_heap_string_scope_leave_report_20261128.py": "8ad32a53083d9d04d71c228593618a00173110a2aec3987dc205c79e4a3a573a",
+    "verify_thirtyseventh_scope_leave_guards_20261128.py": "9a766d68f7e231c380ba7e0d7ad76cbaa273667ab23928bb876e1aa4d082890b",
+    "thirtyseventh_scope_leave_guard_controls_20261128.log": "3998667ac33ac3c0fbf18765345ef7fc0c8b3754b63ea7beb600b0e7a14fefd3",
+    "thirtyseventh_unlock_parameter_controls_20261128.log": "06317adea70421347c8a7561d6c30d9e0cdd3610dbdef31a0fa72106f094f0ec"
+  }
+}
