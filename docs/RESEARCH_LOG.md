@@ -3562,6 +3562,10 @@ foreach ($name in $names) {
 
 本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
 
+### 2026-11-28 reader 启动期间的后台编译负载
+
+证据等级为 `Sample verified`。在 `startup_extended.log` 的 reader 主进程启动（第 62 行）至启动页 `onResume`（第 1478 行）之间，另一个进程的四个线程共记录 356 条 `dex2oat` 方法编译耗时日志。按线程计数分别为 96、87、86、87。第 1569 行的编译器汇总记录了 4 个线程、344.722 秒经过时间与 620.756 秒累计 CPU 时间。汇总时间比 `onResume` 晚 21.766 秒。该样本确认后台编译和 reader 启动重叠；日志没有同期宿主机内存采样，不能据此确定内存压力或量化编译造成的启动延迟。
+
 ### 2026-11-28 客户端冷启动中实际记录的异常
 
 证据等级为 `Sample verified`。在下节同一份 `startup_extended.log` 中，系统服务在第 173 行记录启动等待超时并释放唤醒锁。77.274 秒后，reader 主线程上的雷电 Java 热补丁报告初始化失败：`DragonReaderVerifyPatch` 没有找到它支持的 DEX 内存映射，并报告 `writeAttempted=false`（第 610、611 行）。按 APK 哈希可以确认安装包身份；该进程同时执行了模拟器提供的热补丁初始化代码。
