@@ -3512,6 +3512,14 @@ Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描�
 
 用 Androguard 核对原包的 27 个顶层 DEX。`classes23.dex` 中的 `CommonInstrumentation.callApplicationOnCreate` 先调用父类，再按启动参数选择监听器。接口 `Lpu0/a;` 在这些 DEX 中仅有一个直接实现，位于 `classes21.dex`。该实现处理组件唤醒信息，创建 `PassData` 和 `WakeUpLog`。上述方法中未见 VM 回调进入、返回或停点的直接记录。此结果限于该清单入口及其直接监听器。第 38 条仍缺运行证据。
 
+### 2026-11-29 原客户端冷启动超时后的首帧
+
+证据等级为 `Sample verified`。在新建的 Android API 28 雷电实例上，从桌面入口首次启动 72532 版原客户端。安装后的 APK SHA-256 与下节样本一致。安装前窗口焦点已指向 System UI 无响应弹窗，启动前日志 `before_launch.log` 第 135、137 行记录进程为 `com.android.systemui`、原因是执行 `KeyguardService` 超时。该记录不足以解释 reader 启动耗时。
+
+`am start -W` 报告 `timeout`，等待 11694 ms。随后在 `startup.log` 第 1032、1033、1034 行，同一主线程依次记录 SplashActivity 的创建、启动、恢复。第 1037 行的 `am_activity_launch_time` 报告 54309 ms，第 1038 行的 `Displayed` 同样报告 54.309 秒；两者描述同一次显示。随后该进程的 `gfxinfo` 报告已渲染 4 帧，窗口焦点已指向 SplashActivity。结果仅覆盖这次模拟器运行和启动页显示；这些系统事件没有记录 VM 第 38 条回调的返回。
+
+本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
+
 ### 2026-11-28 临时雷电实例的客户端冷启动
 
 证据等级为 `Sample verified`。临时 Android API 28 实例上安装的 APK 与上节样本的 SHA-256 一致。从桌面入口启动后，`am start -W` 等待 13606 ms 后返回 `timeout`。在随后保存的 2353 行 `startup_extended.log` 中，第 62 行记录主进程启动，第 75 行记录进程绑定。第 1461、1465、1478 行在同一主线程上依次记录 `SplashActivity` 的 `onCreate`、`onStart`、`onResume`。
