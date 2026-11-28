@@ -3394,6 +3394,26 @@ Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描�
 
 用第 35、36、37 条的保存报告作对照。在内存中复制第 36 条报告，分别用其中第 17、23、27、31 条的完整账本行替换末行，仅把游标改为原末行的值。以第 35 条报告为前序，旧校验器接受全部四份替换。更新后，校验器核对前序停点已记录的十个参数状态标志，能识别第 17、23、31 条替换中的分配或别名矛盾。第 27 条替换仍通过这一对报告的检查。再将各替换报告作为前序，与摘要哈希匹配的原始第 37 条报告比较，四份替换均因历史账本不同而被拒绝。原先通过的 30 对真实相邻报告仍全部通过。[离线校验器](../platforms/bytedance/tomato/python/check_recorded_callback_boundary.py)
 
+### 2026-11-29 第三十八条入口前仍存活的堆字符串
+
+证据等级为 `Sample verified`。第 27、36 条的入口标记相同，但两份对象的生命期可以区分。第 27 条返回后，它的唯一引用降到零；第 28 条释放四字节引用计数，第 29 条依次释放载荷和对象，并从存活分配账本移除两者。第 36 条记录的空字符串具有独立可核对的存活分配来源，引用计数从 2 降到 1，第 37 条返回后对象、载荷及引用计数仍存活。
+
+对第 26 至 37 条的 12 份原始报告逐一核对，11 对相邻报告的前序文件 SHA-256 与回调账本均匹配，每条执行记录也与第 37 条报告保留的同名记录一致。从第 26 条返回到第 37 条返回，所有边界的累计 `malloc` 都是 653；累计 `free` 从 326 增至 332。逐条事件与计数差分相等，其余三次释放分别是第 33、34、35 条的栈字符串载荷。因此，在这个分配器覆盖的窗口内，第 27 条对象释放后没有经由 `malloc` 重新分配。若问第 38 条可能使用哪个**存活对象**，可排除第 27 条原对象；第 36 条对象当时仍存活，但入口标记没有给出第 38 条实际引用的对象身份。[第 37 条报告的归档哈希](../platforms/bytedance/tomato/evidence/callback37_empty_heap_string_scope_leave_checkpoint_20261128.json)
+
+可在原始报告目录用 PowerShell 7 复算每一行的累计值和释放角色。下例按第 37 条冻结报告中保存的字段顺序读取第 26 至 37 条。
+
+```powershell
+$report = Get-Content advance_thirtyseventh_heap_string_scope_leave_callback_20261128.json -Raw | ConvertFrom-Json -AsHashtable
+$rows = $report.post_constructor_window.thirtyseven_callback_execution
+$names = 'twentysixth','twentyseventh','twentyeighth','twentyninth','thirtieth','thirtyfirst','thirtysecond','thirtythird','thirtyfourth','thirtyfifth','thirtysixth','thirtyseventh'
+foreach ($name in $names) {
+    $row = $rows[$name + '_callback']
+    $counts = $row.raw_runner_allocator_counts_at_stop
+    $roles = @($row.allocator_events | Where-Object operation -eq 'free' | ForEach-Object { $_.role })
+    [pscustomobject]@{ Callback = $name; Malloc = $counts.malloc; Free = $counts.free; Released = $roles -join ', ' }
+}
+```
+
 ### 2026-11-28 第三十七条空堆字符串作用域退出
 
 证据等级为 `Sample verified`。离线连续回放中，第 37 条回调调用了一次原始 libc 解锁函数，返回值为 0。此前由回放线程持有的递归锁已完全释放。空堆字符串及其载荷继续存活，入口和下一停点的引用计数均为 1。含返回后调度在内，共记录 788 个指令观察点和 64 次写入，分配器事件与显式服务调用的增量均为零。
