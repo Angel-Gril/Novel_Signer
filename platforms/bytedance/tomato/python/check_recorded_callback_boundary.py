@@ -8,6 +8,7 @@ from pathlib import Path
 
 
 ENTRY_FLAGS = ("VM_callback_executed", "wrapper_entered", "target_entered")
+RETURN_FLAGS = ("returned", "wrapper_returned_to_VM")
 IDENTITY = ("callsite_offset", "cursor_offset", "wrapper_offset", "target_offset")
 ARGUMENT_FLAGS = tuple(
     f"arg{index}_{observation}"
@@ -73,6 +74,9 @@ def boundary(window):
         raise ValueError("report stopped for a different reason")
     if any(following.get(key) is not False for key in ENTRY_FLAGS):
         raise ValueError("next callback is entered or its entry status is missing")
+    for key in RETURN_FLAGS:
+        if key in following and following[key] is not False:
+            raise ValueError(f"unentered callback has inconsistent {key} flag")
     if not all(isinstance(following.get(key), str) and following[key] for key in IDENTITY):
         raise ValueError("next callback identity is incomplete")
     if window["stop_PC"] != "main:" + following["callsite_offset"]:
@@ -99,9 +103,9 @@ def check(previous, candidate, ordinal):
         for key in ENTRY_FLAGS:
             if record.get(key) is not True:
                 raise ValueError(f"callback {position} has an unconfirmed {key} flag")
-        if not any(key in record for key in ("returned", "wrapper_returned_to_VM")):
+        if not any(key in record for key in RETURN_FLAGS):
             raise ValueError(f"callback {position} is missing return evidence")
-        for key in ("returned", "wrapper_returned_to_VM"):
+        for key in RETURN_FLAGS:
             if key in record and record[key] is not True:
                 raise ValueError(f"callback {position} has an unconfirmed {key} flag")
     expected = boundary(before)

@@ -3388,6 +3388,12 @@ wrapper/target `+0x2888d0 -> +0x2613e4`；该 VM call、wrapper、target 均未�
 78 个祖先类状态名与新增源码语法检查通过。本轮未额外执行完整 `--replay` CLI、
 Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描器单测未重试、不记为通过。
 
+### 2026-11-29 第三十七条回放为何停下
+
+证据等级为 `Sample verified`。第 36、37 条报告及第 37 条运行日志的 SHA-256 均与[归档摘要](../platforms/bytedance/tomato/evidence/callback37_empty_heap_string_scope_leave_checkpoint_20261128.json)一致。第 37 条报告记录回调已返回，停止原因为 `next_VM_callback_before_execution`，下一次调用的三个进入标志均为假。运行日志共 116 行，没有 Python traceback。观察器在返回后的下一处调用主动停止模拟器。以上证据只覆盖第 38 条进入前。
+
+在两份原始报告的内存副本中，分别在前序或后继报告的待执行回调中加入 `returned=true` 或 `wrapper_returned_to_VM=true`，其余字段保持不变。旧校验器接受四份矛盾副本。修复后，待执行回调的返回标志允许省略；若报告包含该标志，它必须为布尔值假。四份副本现均被拒绝，原始报告对仍通过。[校验器](../platforms/bytedance/tomato/python/check_recorded_callback_boundary.py)
+
 ### 2026-11-29 第三十八条停点的入口记录能区分哪些历史调用
 
 证据等级为 `Sample verified`。第 37 条返回时，第 38 条的包装器及目标函数与已完成的第 17、23、27、31、36 条相同。逐字段比较停点记录，排除游标及三个执行标志后，第 27、36 条的对应字段均与第 38 条相同。入口记录能确认代码复用，无法单凭这些字段确定对象身份或第 38 条的返回结果。[冻结报告的摘要与哈希](../platforms/bytedance/tomato/evidence/callback37_empty_heap_string_scope_leave_checkpoint_20261128.json)

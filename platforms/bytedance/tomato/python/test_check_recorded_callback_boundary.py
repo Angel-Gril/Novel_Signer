@@ -92,6 +92,19 @@ class ReturnEvidenceTests(unittest.TestCase):
     def test_initial_transition(self):
         check(report(0), report(1), 1)
 
+    def test_unentered_callback_return_flags(self):
+        for side in (0, 1):
+            for key in ("returned", "wrapper_returned_to_VM"):
+                before, after = report(1), report(2)
+                pending = (before, after)[side]["post_constructor_window"]["next_VM_callback_before_execution"]
+                pending.update(returned=False, wrapper_returned_to_VM=False)
+                check(before, after, 2)
+                for value in (True, 0, 1, None, "false"):
+                    with self.subTest(side=side, key=key, value=value):
+                        pending[key] = value
+                        with self.assertRaisesRegex(ValueError, "unentered callback.*" + key):
+                            check(before, after, 2)
+
     def test_completed_callback_preserves_recorded_argument_flags(self):
         for key in ARGUMENT_FLAGS:
             for expected in (False, True):
