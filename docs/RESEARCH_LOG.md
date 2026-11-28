@@ -3562,6 +3562,14 @@ foreach ($name in $names) {
 
 本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
 
+### 2026-11-29 单核 1 GiB 实例在 ADB 就绪前重启
+
+证据等级为 `Sample verified`。临时雷电实例的虚拟机日志确认配额为 1 个虚拟 CPU 和 1024 MiB 内存。前端最后报告启动进度 94%，03:55:35.174 调用 `restartPlayer`，随后记录 `exit_94`。Windows 应用事件 1000 在 03:55:41.149 报告同一实例的后端进程 `Ld9BoxHeadless.exe` 出现异常 `0xc0000005`，故障模块为 `ntdll.dll`；事件 1001 将其归类为 `APPCRASH`。访问冲突出现在前端请求重启之后，触发首次重启的原因仍未知。
+
+宿主机启动前有 2203 MiB 可用物理内存，约每两秒采样一次，118 次采样的最低值为 1168 MiB。本轮设置的 1024 MiB 保护线没有触发；这组离散样本无法排除其他资源压力。观察到重启后结束试跑，已核实临时实例及其目录被移除。各次 ADB 检查均没有设备，未安装 reader，也没有产生主线程采样数据。
+
+原始证据位于私有采集目录 `reader_sched_20261129_035244`。`first_boot.log` 的 SHA-256 为 `8e559200439811ccfa634c2dc0deb85f73b8dcb6dce7a8518a25ac3c3c678f63`，`frontend_restart.txt` 的 SHA-256 为 `7c6edc9f2c277e48651363c4298744b33c3a41393b6455b34a6d80542c73965f`。Windows 事件摘录与宿主机采样分别见同目录的 `host_crash_summary.json`、`host_memory_mib.log`。
+
 ### 2026-11-29 冷启动时采集主线程 CPU 与运行队列计数
 
 证据等级为 `Sample verified`，限于 POSIX shell 和模拟 procfs 输入。为补齐启动日志空档，可用[主线程采样脚本](../platforms/bytedance/tomato/sample_main_thread.sh)在已连接的设备上采集。设备端通过一次 ADB shell 会话等待目标主进程出现，再固定到该进程的主线程目录，默认约每秒取样一次，共 160 次。脚本不启动应用或模拟器。准备冷启动时，在归档仓库目录运行以下 PowerShell 命令，把 `$serial` 设为目标设备，将 CSV 保存在本地采集目录。
