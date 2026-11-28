@@ -92,6 +92,15 @@ class ReturnEvidenceTests(unittest.TestCase):
     def test_initial_transition(self):
         check(report(0), report(1), 1)
 
+    def test_direct_comparison_preserves_numeric_type_and_zero_sign(self):
+        for values in ((1, True), (1, 1.0), (-0.0, 0.0)):
+            with self.subTest(values=values):
+                documents = [report(1), report(2)]
+                for doc, value in zip(documents, values):
+                    doc["post_constructor_window"]["executed_VM_callbacks"][0]["measurement"] = value
+                with self.assertRaisesRegex(ValueError, "earlier callback records changed"):
+                    check(*documents, 2)
+
 
 class CommandLineTests(unittest.TestCase):
     def run_check(self, before, after):
@@ -213,6 +222,66 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "report_consistent=true returned=2 next_unentered=3")
         self.assertEqual(result.stderr, "")
+
+    def run_measurement_check(self, previous_value, candidate_value):
+        documents = [json.dumps(report(1)), json.dumps(report(2))]
+        for index, value in enumerate((previous_value, candidate_value)):
+            documents[index] = documents[index].replace(
+                '"cursor_offset": "0"', '"measurement": ' + value + ', "cursor_offset": "0"', 1)
+        return self.run_raw_check(*documents)
+
+    def test_distinct_finite_decimals_cannot_compare_equal(self):
+        pairs = (("1.00000000000000001", "1.00000000000000002"),
+                 ("1." + "0" * 50 + "1", "1." + "0" * 50 + "2"),
+                 ("9007199254740992.0", "9007199254740993.0"),
+                 ("1e-10000", "2e-10000"), ("1e-10000", "0.0"),
+                 ("-1e-10000", "-2e-10000"))
+        for values in pairs:
+            with self.subTest(values=values):
+                result = self.run_measurement_check(*values)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr.strip(), "UNVERIFIED: earlier callback records changed")
+
+    def test_equal_decimal_values_preserve_spelling_compatibility(self):
+        pairs = (("1.00000000000000001", "1.00000000000000001"),
+                 ("1." + "0" * 50 + "1", "1." + "0" * 50 + "10"),
+                 ("1.2500", "125e-2"), ("1e-10000", "10e-10001"),
+                 ("0.000", "0e-20"), ("-0.00", "-0e-20"))
+        for values in pairs:
+            with self.subTest(values=values):
+                result = self.run_measurement_check(*values)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "report_consistent=true returned=2 next_unentered=3")
+                self.assertEqual(result.stderr, "")
+
+    def test_nested_decimal_comparison_preserves_json_structure(self):
+        pairs = (("1.00000000000000001", "1.00000000000000002"),
+                 ("1", "1.0"), ("true", "1"), ("-0.0", "0.0"),
+                 ('"1.0"', "1.0"), ('{"decimal": "1.25"}', "1.25"))
+        for values in pairs:
+            with self.subTest(values=values):
+                result = self.run_measurement_check(*('{"nested": [' + value + ']}' for value in values))
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr.strip(), "UNVERIFIED: earlier callback records changed")
+
+    def test_decimal_comparison_ignores_object_key_order(self):
+        result = self.run_measurement_check(
+            '{"number": 1.2500, "other": [true, null]}',
+            '{"other": [true, null], "number": 125e-2}')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+
+    def test_unsupported_decimal_exponent_is_reported_without_traceback(self):
+        for side in (0, 1):
+            with self.subTest(side=side):
+                documents = [json.dumps(report(1)), json.dumps(report(2))]
+                documents[side] = '{"measurement": 1e-999999999999999999999999, ' + documents[side][1:]
+                result = self.run_raw_check(*documents)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr.strip(), "UNVERIFIED: report decimal exponent exceeds supported range")
 
 
 if __name__ == "__main__":

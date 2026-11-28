@@ -1,6 +1,7 @@
 """Check a one-callback transition between two saved VM reports."""
 
 import argparse
+from decimal import Decimal, InvalidOperation
 import json
 import math
 from pathlib import Path
@@ -11,6 +12,7 @@ IDENTITY = ("callsite_offset", "cursor_offset", "wrapper_offset", "target_offset
 
 
 def read_report(path):
+    """Read JSON with exact decimal values and reject ambiguous input."""
     def unique_fields(pairs):
         fields = {}
         for key, value in pairs:
@@ -22,14 +24,38 @@ def read_report(path):
     def reject_constant(value):
         raise ValueError("report contains a non-standard JSON number")
 
-    def finite_float(value):
-        number = float(value)
-        if not math.isfinite(number):
+    def finite_decimal(value):
+        # Keep the existing overflow guard; compare the exact decimal, not this float.
+        if not math.isfinite(float(value)):
             raise ValueError("report contains a number outside the finite float range")
+        try:
+            number = Decimal(value)
+        except InvalidOperation as error:
+            raise ValueError("report decimal exponent exceeds supported range") from error
+        if not number.is_finite():
+            raise ValueError("report decimal exponent exceeds supported range")
         return number
 
     return json.loads(path.read_bytes(), object_pairs_hook=unique_fields,
-                      parse_constant=reject_constant, parse_float=finite_float)
+                      parse_constant=reject_constant, parse_float=finite_decimal)
+
+
+def same_json(left, right):
+    """Compare decoded values without merging scalar types or signed zero."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return (left.keys() == right.keys()
+                and all(same_json(left[key], right[key]) for key in left))
+    if isinstance(left, list):
+        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
+    if isinstance(left, Decimal):
+        return (left.is_finite() and right.is_finite()
+                and left == right and left.is_signed() == right.is_signed())
+    if isinstance(left, float):
+        return (math.isfinite(left) and math.isfinite(right)
+                and left == right and math.copysign(1, left) == math.copysign(1, right))
+    return left == right
 
 
 def boundary(window):
@@ -59,7 +85,7 @@ def check(previous, candidate, ordinal):
         raise ValueError(f"baseline records {len(prior)} callbacks, expected {ordinal - 1}")
     if len(ledger) != ordinal:
         raise ValueError(f"candidate records {len(ledger)} callbacks, expected {ordinal}")
-    if json.dumps(ledger[:-1], sort_keys=True) != json.dumps(prior, sort_keys=True):
+    if not same_json(ledger[:-1], prior):
         raise ValueError("earlier callback records changed")
     for position, record in enumerate(ledger, start=1):
         if not isinstance(record, dict):
