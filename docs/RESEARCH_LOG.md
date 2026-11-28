@@ -3508,6 +3508,17 @@ Rust 测试或扫描器单测；已知临时 Git 创建权限限制下的扫描�
 
 用 `Get-FileHash startup_extended.log -Algorithm SHA256` 可核对原始日志摘要 `9e3e4e81d3bc49cca2566c57e5710b2d5efc130fbf927ecf1cfdafa6100b757c`。用 `rg -n 'am_(proc_start|proc_bound|on_(create|start|resume)_called):.*com\.dragon\.read' startup_extended.log` 可复核上述五条事件。
 
+同一份冷启动日志也可用[事件顺序校验器](../platforms/bytedance/tomato/python/check_logcat_event_sequence.py)复核。在工具所在目录运行以下命令，最后一个参数中的每个事件由原始日志的标签和完整消息确定。
+
+```sh
+python check_logcat_event_sequence.py startup_extended.log --process com.dragon.read --start-line 62 \
+  --event 'am_on_create_called=[0,com.dragon.read.pages.splash.SplashActivity,performCreate]' \
+  --event 'am_on_start_called=[0,com.dragon.read.pages.splash.SplashActivity,handleStartActivity]' \
+  --event 'am_on_resume_called=[0,com.dragon.read.pages.splash.SplashActivity,RESUME_ACTIVITY]'
+```
+
+实测输出为 `{"start_line": 62, "pid": 4035, "tid": 4035, "event_lines": [1461, 1465, 1478]}`。输入须为一次连续采集的 UTF-8 `threadtime` 日志，并保留 Activity Manager 的进程启动和退出记录。工具默认使用主线程，也可显式指定 `--tid`。行号按原文件顺序计算，报告只涵盖日志中明确出现的事件。
+
 ### 2026-11-27 第三十条回调停点与独立 pthread 对照
 
 证据等级为 `Sample verified`。已保存的相邻报告记录了第三十条回调返回和一次匹配的 libc 解锁。回放停在第三十一条进入前，第三十一条返回及第三十二条停点仍缺运行证据。归档摘要包含两份本地报告的 SHA-256。[证据摘要](../platforms/bytedance/tomato/evidence/callback30_pthread_checkpoint_20261127.json)
