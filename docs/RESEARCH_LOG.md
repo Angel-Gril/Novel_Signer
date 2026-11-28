@@ -3562,6 +3562,12 @@ foreach ($name in $names) {
 
 本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
 
+### 2026-11-28 主线程日志空档中的进程内存
+
+证据等级为 `Sample verified`。较早的 `startup.log` 在 01:52:21.608 结束，覆盖 82.910 秒主线程日志空档的前半段。对齐同一次启动的两份采集，短日志没有补出空档中的 reader 主线程事件。系统服务则在 01:51:38.068 和 01:52:02.549 对同一 reader 主进程采样。对应的两条 `am_pss` 记录在短日志第 203、346 行及延长日志第 190、316 行逐字相同。
+
+两次采样间隔 24.481 秒。按共享页比例分摊的驻留内存（PSS）从 51.63 增至 111.01 MiB，私有驻留内存（USS）从 43.20 增至 103.53 MiB，两次进程 SwapPss 均为零。延长日志第 752 行还记录了启动页 `onCreate` 之前的第三次采样，PSS 为 291.21 MiB。以上为 Android 进程快照，无法定位内存变化来自哪个线程，也不能判定当时宿主机有无换页。字段及单位按 Android 9 的事件定义与写入调用核对。[事件定义](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-9.0.0_r1/services/core/java/com/android/server/am/EventLogTags.logtags) · [ActivityManagerService](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-9.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java)
+
 ### 2026-11-28 冷启动时 Jato 原生库加载与主线程等待
 
 证据等级为 `Sample verified`。在同一份 `startup_extended.log` 中，第 1113 行记录 reader 进程 4035 的工作线程 4085 开始加载 `libjato.so`；第 1188 行该线程的加载调用返回非空句柄。两条记录相隔 7.930 秒，期间同线程没有其他同名加载调用记录。第 1181、1182 行显示该线程获取 `libart.so` 句柄得到零，并记录初始化错误。日志没有给出获取句柄失败的具体原因。
