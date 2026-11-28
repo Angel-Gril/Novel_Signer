@@ -41,6 +41,11 @@ def check(previous, candidate, ordinal):
     for position, record in enumerate(ledger, start=1):
         if not isinstance(record, dict):
             raise ValueError(f"callback {position} is not a record")
+        for key in ENTRY_FLAGS:
+            if record.get(key) is not True:
+                raise ValueError(f"callback {position} has an unconfirmed {key} flag")
+        if not any(key in record for key in ("returned", "wrapper_returned_to_VM")):
+            raise ValueError(f"callback {position} is missing return evidence")
         for key in ("returned", "wrapper_returned_to_VM"):
             if key in record and record[key] is not True:
                 raise ValueError(f"callback {position} has an unconfirmed {key} flag")

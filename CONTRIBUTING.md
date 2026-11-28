@@ -40,6 +40,7 @@ material.
 ```bash
 python scripts/check_python.py
 python -m unittest discover -s scripts -p test_scan_public.py
+python -m unittest discover -s platforms/bytedance/tomato/python -p test_check_recorded_callback_boundary.py
 python scripts/scan_public.py
 cargo test --manifest-path platforms/bytedance/tomato/rust/Cargo.toml --locked
 ```

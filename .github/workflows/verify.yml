@@ -23,6 +23,8 @@ jobs:
         run: python scripts/check_python.py
       - name: Public-data scan regression tests
         run: python -m unittest discover -s scripts -p test_scan_public.py
+      - name: Recorded-report consistency regression tests
+        run: python -m unittest discover -s platforms/bytedance/tomato/python -p test_check_recorded_callback_boundary.py
       - name: Public-data secret scan
         run: python scripts/scan_public.py
 
