@@ -6,7 +6,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from check_recorded_callback_boundary import ENTRY_FLAGS, check
+from check_recorded_callback_boundary import ARGUMENT_FLAGS, ENTRY_FLAGS, check
 
 
 def report(count):
@@ -91,6 +91,36 @@ class ReturnEvidenceTests(unittest.TestCase):
 
     def test_initial_transition(self):
         check(report(0), report(1), 1)
+
+    def test_completed_callback_preserves_recorded_argument_flags(self):
+        for key in ARGUMENT_FLAGS:
+            for expected in (False, True):
+                before, after = report(1), report(2)
+                pending = before["post_constructor_window"]["next_VM_callback_before_execution"]
+                completed = after["post_constructor_window"]["executed_VM_callbacks"][-1]
+                pending[key] = expected
+                completed[key] = expected
+                check(before, after, 2)
+                for value in (not expected, int(expected), None, "missing"):
+                    with self.subTest(key=key, expected=expected, value=value):
+                        if value == "missing":
+                            del completed[key]
+                        else:
+                            completed[key] = value
+                        with self.assertRaisesRegex(ValueError, key):
+                            check(before, after, 2)
+
+    def test_argument_flag_cannot_be_malformed_in_both_reports(self):
+        before, after = report(1), report(2)
+        before["post_constructor_window"]["next_VM_callback_before_execution"]["arg1_is_mapped"] = None
+        after["post_constructor_window"]["executed_VM_callbacks"][-1]["arg1_is_mapped"] = None
+        with self.assertRaisesRegex(ValueError, "arg1_is_mapped"):
+            check(before, after, 2)
+
+    def test_older_pending_record_can_omit_a_newer_argument_observation(self):
+        before, after = report(1), report(2)
+        after["post_constructor_window"]["executed_VM_callbacks"][-1]["arg1_is_mapped"] = True
+        check(before, after, 2)
 
     def test_direct_comparison_preserves_numeric_type_and_zero_sign(self):
         for values in ((1, True), (1, 1.0), (-0.0, 0.0)):

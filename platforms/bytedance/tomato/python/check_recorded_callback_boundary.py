@@ -9,6 +9,12 @@ from pathlib import Path
 
 ENTRY_FLAGS = ("VM_callback_executed", "wrapper_entered", "target_entered")
 IDENTITY = ("callsite_offset", "cursor_offset", "wrapper_offset", "target_offset")
+ARGUMENT_FLAGS = tuple(
+    f"arg{index}_{observation}"
+    for index in (1, 2)
+    for observation in ("is_mapped", "is_tracked_allocation", "aliases_retained_state",
+                        "matches_constructed_object", "matches_constructed_payload")
+)
 
 
 def read_report(path):
@@ -102,6 +108,9 @@ def check(previous, candidate, ordinal):
     completed = ledger[-1]
     if any(completed.get(key) != expected[key] for key in IDENTITY):
         raise ValueError("last callback differs from the pending callback in the baseline")
+    for key in ARGUMENT_FLAGS:
+        if key in expected and (type(expected[key]) is not bool or completed.get(key) is not expected[key]):
+            raise ValueError(f"last callback has inconsistent entry evidence for {key}")
     if any(completed.get(key) is not True for key in (*ENTRY_FLAGS, "wrapper_returned_to_VM")):
         raise ValueError("last callback entry or return is unconfirmed")
     following = boundary(after)
