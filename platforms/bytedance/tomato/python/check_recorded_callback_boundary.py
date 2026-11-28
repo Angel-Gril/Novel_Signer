@@ -9,6 +9,18 @@ ENTRY_FLAGS = ("VM_callback_executed", "wrapper_entered", "target_entered")
 IDENTITY = ("callsite_offset", "cursor_offset", "wrapper_offset", "target_offset")
 
 
+def read_report(path):
+    def unique_fields(pairs):
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError("report contains a duplicate JSON field")
+            fields[key] = value
+        return fields
+
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
+
+
 def boundary(window):
     has_completed_callbacks = bool(window["executed_VM_callbacks"])
     if "callback_returned" in window and window["callback_returned"] is not has_completed_callbacks:
@@ -67,7 +79,7 @@ def main():
     parser.add_argument("--returned", type=int, required=True, help="expected ordinal of the returned callback")
     args = parser.parse_args()
     try:
-        check(json.loads(args.previous.read_bytes()), json.loads(args.candidate.read_bytes()), args.returned)
+        check(read_report(args.previous), read_report(args.candidate), args.returned)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         parser.exit(1, f"UNVERIFIED: {error}\n")
     print(f"report_consistent=true returned={args.returned} next_unentered={args.returned + 1}")

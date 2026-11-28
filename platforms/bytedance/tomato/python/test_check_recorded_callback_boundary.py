@@ -95,12 +95,15 @@ class ReturnEvidenceTests(unittest.TestCase):
 
 class CommandLineTests(unittest.TestCase):
     def run_check(self, before, after):
+        return self.run_raw_check(json.dumps(before), json.dumps(after))
+
+    def run_raw_check(self, before, after):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             previous = root / "previous.json"
             candidate = root / "candidate.json"
-            previous.write_text(json.dumps(before), encoding="utf-8")
-            candidate.write_text(json.dumps(after), encoding="utf-8")
+            previous.write_text(before, encoding="utf-8")
+            candidate.write_text(after, encoding="utf-8")
             return subprocess.run(
                 [sys.executable, "-B", str(Path(__file__).with_name("check_recorded_callback_boundary.py")),
                  str(previous), str(candidate), "--returned", "2"],
@@ -130,6 +133,32 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
         self.assertRegex(result.stderr, r"^UNVERIFIED: callback 1.*target_entered")
+
+    def assert_duplicate_rejected(self, transform):
+        for side in (0, 1):
+            with self.subTest(side="previous" if side == 0 else "candidate"):
+                documents = [json.dumps(report(1)), json.dumps(report(2))]
+                documents[side] = transform(documents[side])
+                result = self.run_raw_check(*documents)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertRegex(result.stderr, r"^UNVERIFIED: .*duplicate JSON field")
+
+    def test_duplicate_return_flag_is_rejected(self):
+        self.assert_duplicate_rejected(lambda text: text.replace(
+            '"wrapper_returned_to_VM": true',
+            '"wrapper_returned_to_VM": false, "wrapper_returned_to_VM": true', 1))
+
+    def test_duplicate_report_window_is_rejected(self):
+        self.assert_duplicate_rejected(lambda text: '{"post_constructor_window": {}, ' + text[1:])
+
+    def test_duplicate_identical_flags_are_rejected(self):
+        self.assert_duplicate_rejected(lambda text: text.replace(
+            '"callback_returned": true', '"callback_returned": true, "callback_returned": true', 1))
+
+    def test_escaped_duplicate_field_is_rejected(self):
+        self.assert_duplicate_rejected(lambda text: text.replace(
+            '"target_entered": true', r'"target_entered": false, "target\u005fentered": true', 1))
 
 
 if __name__ == "__main__":
