@@ -3562,6 +3562,12 @@ foreach ($name in $names) {
 
 本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
 
+### 2026-11-28 客户端冷启动中实际记录的异常
+
+证据等级为 `Sample verified`。在下节同一份 `startup_extended.log` 中，系统服务在第 173 行记录启动等待超时并释放唤醒锁。77.274 秒后，reader 主线程上的雷电 Java 热补丁报告初始化失败：`DragonReaderVerifyPatch` 没有找到它支持的 DEX 内存映射，并报告 `writeAttempted=false`（第 610、611 行）。按 APK 哈希可以确认安装包身份；该进程同时执行了模拟器提供的热补丁初始化代码。
+
+第 1366 行，reader 进程 4035 的工作线程 4220 在 Jato 获取渲染线程 ID 时报告 `TimeoutException`。8.603 秒后，同一进程的主线程完成启动页 `onResume`（第 1478 行）。其后主线程两次报告跳帧，分别为 367 和 259 帧（第 1948、2223 行）。两处异常的报告时间均晚于系统服务的启动超时警告，耗时的来源尚未确定。本次日志没有 reader 的致命异常记录，也没有可与离线 VM 第 38 条关联的回调事件。
+
 ### 2026-11-28 临时雷电实例的客户端冷启动
 
 证据等级为 `Sample verified`。临时 Android API 28 实例上安装的 APK 与上节样本的 SHA-256 一致。从桌面入口启动后，`am start -W` 等待 13606 ms 后返回 `timeout`。在随后保存的 2353 行 `startup_extended.log` 中，第 62 行记录主进程启动，第 75 行记录进程绑定。第 1461、1465、1478 行在同一主线程上依次记录 `SplashActivity` 的 `onCreate`、`onStart`、`onResume`。
