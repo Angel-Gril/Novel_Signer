@@ -3540,6 +3540,14 @@ foreach ($name in $names) {
 
 用 Androguard 核对原包的 27 个顶层 DEX。`classes23.dex` 中的 `CommonInstrumentation.callApplicationOnCreate` 先调用父类，再按启动参数选择监听器。接口 `Lpu0/a;` 在这些 DEX 中仅有一个直接实现，位于 `classes21.dex`。该实现处理组件唤醒信息，创建 `PassData` 和 `WakeUpLog`。上述方法中未见 VM 回调进入、返回或停点的直接记录。此结果限于该清单入口及其直接监听器。第 38 条仍缺运行证据。
 
+### 2026-11-29 原客户端的 Android 原生跟踪入口
+
+证据等级为 `Static only`。核对 72532 版原 APK 的 SHA-256 后，枚举包内 `lib/arm64-v8a/` 的 139 个 ELF 共享库。用 pyelftools 检查各库 `.dynsym` 的未定义符号，没有发现以 `ATrace_` 或 `atrace_` 开头的直接导入。目标库 `libmetasec_ml.so`（SHA-256 `712384bd0e310fded0ae9b6441c2a264dd356dfaf1ef42d2ebc3c790fdd9269c`）中也未检出这两个字节前缀或 `trace_marker` 字面量。同包对照中，`libjato.so` 和 `libkrypton.so` 含有 `ATrace_beginSection`、`ATrace_endSection` 字面量，`libmonitorcollector-lib.so` 含有 `trace_marker`。字面量不证明执行，也未建立这些库与第 38 条回调之间的对应关系。
+
+### 2026-11-29 API 28 雷电实例的 atrace 采集对照
+
+证据等级为 `Sample verified`。在新建且已开机的 API 28 实例上执行 `adb shell atrace --list_categories`，工具报告 `No trace folder found`。随后运行一秒系统采集 `adb shell atrace -t 1 -b 4096 am view gfx`，退出码 255，标准输出为零字节。两个常用 tracing 路径均不存在，设备的 `/proc/filesystems` 也没有列出 `tracefs` 或 `debugfs`。本轮到此结束，未启动 reader；空文件不能说明回调有没有发生。原始对照位于私有采集目录 `reader_atrace_20261129_0148`，`control_stderr.txt` 的 SHA-256 为 `399dafa5147642e5e6c7a0237e145bbaa0fa75d334771576d91c00811555830d`。
+
 ### 2026-11-29 原客户端冷启动超时后的首帧
 
 证据等级为 `Sample verified`。在新建的 Android API 28 雷电实例上，从桌面入口首次启动 72532 版原客户端。安装后的 APK SHA-256 与下节样本一致。安装前窗口焦点已指向 System UI 无响应弹窗，启动前日志 `before_launch.log` 第 135、137 行记录进程为 `com.android.systemui`、原因是执行 `KeyguardService` 超时。该记录不足以解释 reader 启动耗时。
