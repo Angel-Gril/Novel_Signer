@@ -3562,6 +3562,19 @@ foreach ($name in $names) {
 
 本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
 
+### 2026-11-29 两次雷电开机的 94% 进度与终点
+
+证据等级为 `Sample verified`。以雷电前端首次记录 1% 的时刻为各自起点。两次均出现 `CPlayerImpl::onFsInfoBootNotify`，其消息含来宾文件系统容量和剩余空间。随后两次均达到 94%，但只有成功样本出现 `CPlayerImpl::onAndroidStarted`。
+
+| 11 月 29 日的实例 | 从 1% 到文件系统通知 | 从 1% 到首次 94% | 首次 94% 到下一事件 |
+| --- | ---: | ---: | --- |
+| 00:53 成功样本，4 核、4 GiB | 15.139 秒 | 28.537 秒 | 78.593 秒后前端收到 Android 启动通知 |
+| 03:53 失败样本，1 核、1 GiB | 47.989 秒 | 73.640 秒 | 53.801 秒后前端调用 `restartPlayer` |
+
+失败样本进入 94% 之前就比成功样本多用 45.103 秒。两份日志未记录触发重启的判定条件，两个资源参数也同时变化，无法单独归因于 CPU 或内存。`dnconsole.log` 中本轮显式 `quit` 命令出现在首次重启之后 95.318 秒。
+
+可在雷电前端日志目录用 `rg -n 'onFsInfoBootNotify|progress: (1|94)\b|CPlayerImpl::(onAndroidStarted|restartPlayer)' leidian2.log leidian3.log` 筛选事件。只取上表两次开机的时间窗，从首次 94% 到各自的启动通知或重启计算时间差。
+
 ### 2026-11-29 单核 1 GiB 实例在 ADB 就绪前重启
 
 证据等级为 `Sample verified`。临时雷电实例的虚拟机日志确认配额为 1 个虚拟 CPU 和 1024 MiB 内存。前端最后报告启动进度 94%，03:55:35.174 调用 `restartPlayer`，随后记录 `exit_94`。Windows 应用事件 1000 在 03:55:41.149 报告同一实例的后端进程 `Ld9BoxHeadless.exe` 出现异常 `0xc0000005`，故障模块为 `ntdll.dll`；事件 1001 将其归类为 `APPCRASH`。访问冲突出现在前端请求重启之后，触发首次重启的原因仍未知。
