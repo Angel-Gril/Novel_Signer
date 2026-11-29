@@ -3575,6 +3575,10 @@ foreach ($name in $names) {
 
 两次原生崩溃的 TID 均与 reader 进程 PID 相同，信号均为 `SIGSEGV / SEGV_ACCERR`。栈顶位于系统 `libart.so`，其后两帧均来自雷电系统 Java 补丁目录中的 `libjavahelper.so`。两份报告的前三帧逐一比较，模块路径和模块内相对 PC 均相同。这说明主线程上重复出现了同一崩溃位置。报告本身不足以判定哪个组件引入了错误，也没有提供当时 APK 的文件哈希。
 
+同一关机磁盘的 `/data/system/packages.xml` 中只有一条 `com.dragon.read` 安装记录，版本码为 72532。首次安装和最后更新时间均为 2026-10-28 02:19:43（UTC+8），早于上述两次原生崩溃。按记录的 `codePath` 读取安装目录，其中只有一个 APK；对 `base.apk` 流式计算的 SHA-256 与工作区 `_runtime_72532.apk` 完全相同，均为 `95889d1a1ad0b11ed2451eedf0389516e1382640182026e82eb515e04fbc04fd`。两次崩溃的版本和时间与这次安装一致。哈希来自关机镜像，不能据此排除安装目录中的文件曾在包管理器之外发生变化。
+
+另核对 `/data/tombstones` 保留的 10 份编号转储。7 份的故障进程名为 `com.dragon.read`，其内存映射均列出上述安装路径的 `base.apk`。这 7 份的 PID 均与前述两份 DropBox 原生崩溃报告不同；两份 DropBox 报告中也未找到该安装路径。由此可以核实其他 reader 运行加载过这个路径，11 月 4、5 日两个指定崩溃时刻的 APK 字节身份仍只有间接证据。
+
 逐份核对上述两份报告的符号栈，两次故障发生时第 0 帧均为 `art::Dbg::SuspendVM()`，第 10 帧为 `XposedBridge.hookMethod`，第 28、34 帧来自雷电的 `JavaPatchEntry`，第 80、86 帧来自 Android 框架内的 `LDJavaHotPatchHelper`，第 90 帧为 `ActivityThread.handleBindApplication`。由此可以把故障场景定位到应用绑定期间，雷电 Java 热补丁正在注册方法钩子，主线程在 ART 的暂停虚拟机函数内收到信号。栈只记录了出错时的调用位置，无法判定造成访问异常的初始原因。
 
 11 月 28 日的独立冷启动可作对照：`startup_extended.log` 第 610、611、623 至 625 行记录同一绑定入口下的补丁初始化抛出 DEX 映射异常，第 1478 行仍记录到该进程主线程的启动页 `onResume`。这一次有 Java 异常后继续运行的证据，11 月 4、5 日的两份报告则记录了致命原生信号；不能单凭绑定入口相同就合并统计。
