@@ -3668,6 +3668,26 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
   --event 'am_on_resume_called=[0,com.dragon.read.pages.splash.SplashActivity,RESUME_ACTIVITY]'
 ```
 
+### 2026-11-29 来宾低内存报告与三次启动崩溃的时间对照
+
+证据等级为 `Sample verified`。关机磁盘的 Android DropBox 目录中保留了一份 `system_server_lowmem` 报告。条目时间为 11 月 6 日 03:46:37.816（UTC+8），比十份编号转储中最后写入的 06 晚 13 小时 45 分 01.955 秒。前者取自 DropBox 文件名中的 Unix 毫秒，后者取自 ext 文件修改时间。低内存报告中的 reader 前台 PID 与十份转储的故障 PID 逐一比较，均不同。
+
+报告主题写有 `2048MB total`。进程表将 `com.dragon.read` 列为 `fore TOP` 和 `top-activity`。任务的 `mRootProcess` 指向相同 PID，`mResumedActivity` 与 `ResumedActivity` 均指向同一个 `MainFragmentActivity`。当时 Android 已把 reader 主页面列为恢复状态。报告是来宾快照，没有同期宿主机内存采样。5.200 秒后另有一个 `system_server_watchdog` 条目，其主题记录系统前台线程 `android.fg` 在等待 `ActivityManagerService` 监视器。两个时间戳是条目登记时间，无法据此推断阻塞的起因或持续时间。
+
+对三份 `SuspendVM()` 转储按整行去重，统计嵌入的 Android `threadtime` 日志。每份只有 `tail end of log main` 和 `log main` 两段。下表首末时间均来自去重后的日志，所有记录的发出 PID 均等于各自的故障进程 PID。
+
+| 转储 | 日志首末时间（UTC+8） | 去重后行数 | 覆盖时长 |
+| --- | --- | ---: | ---: |
+| 07 | 11 月 1 日 04:55:03.581 至 04:55:11.644 | 32 | 8.063 秒 |
+| 05 | 11 月 4 日 07:59:28.982 至 07:59:37.942 | 35 | 8.960 秒 |
+| 06 | 11 月 5 日 14:01:22.585 至 14:01:34.777 | 31 | 12.192 秒 |
+
+三个故障线程头均记录 `SIGSEGV / SEGV_ACCERR`。所保存的日志没有 `lmkd`、`lowmemorykiller`、`am_low_memory`、`am_kill` 或 `am_proc_died` 标签，也缺少系统事件缓冲区和内核日志。11 月 6 日的报告能确认这台来宾曾报告低内存。三次崩溃发生时的可用内存、系统是否回收其他进程，仍无同期数据可核实。
+
+另取每份转储文件修改时间前后各 5 分钟，对照磁盘保留的 245 个 DropBox 条目。07 的窗口内没有条目。05 的窗口内只有此前已配对的两个崩溃条目。06 的窗口内除这两个崩溃条目外还有一份 `system_server_wtf`，比转储写入早 14.230 秒。该条目由 `KernelWakelockReader` 报告 `/proc/wakelocks` 与 `/d/wakeup_sources` 均不存在。保留的 131 份 `system_server_wtf` 中有 129 份报告了同一主题和错误。上述窗口只覆盖这份磁盘镜像保留的条目。
+
+复核时先对两份 gzip 报告解压。低内存正文 SHA-256 为 `e75bff4a32744ea3c363e0632630339c84fbf3e9ec31799b0e92de91a492b2ff`，watchdog 正文为 `c7e296cc0b0e7572ab3b8b4b2b0b6b20d36f98819932058fdc366af348ef1a3b`。在低内存正文用 `rg -n '^(Subject:|\s*fore\s+TOP.*com\.dragon\.read|\s*(mRootProcess=|mResumedActivity:|ResumedActivity:))'` 定位身份与活动记录。三份完整转储的哈希见上一节。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
