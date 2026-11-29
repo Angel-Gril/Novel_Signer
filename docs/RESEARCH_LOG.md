@@ -3980,6 +3980,16 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 本地可运行 `check_reader_layout_preload.py <云手机同哈希APK>`，用只读 DEX 解码器复核 12 个方法中的 23 个指令操作数。关键 DEX 文件内偏移为：工作线程取队列 `0x59dda8` 与构建 View `0x59df14`，主界面取得根视图 `0x42b3d6` 与安装视图 `0x42b3de`，预加载管理器读取缓存 `0x5a2a3e` 与回退方法构建 View `0x5a2464`。同版本码但不同 SHA-256 的归档 APK 已通过反例校验。
 
+### 2026-11-30 主界面根布局的预加载配置与云手机实测
+
+沿用上节与云手机 SHA-256 一致的 APK。`MainFragmentActivity.V4` 选用的布局为 `0x7f050096`（`layout/d3`）和 `0x7f050098`（`layout/d5`）。两者各有默认和 v22 资源。两份 d3 的根都是 `ActiveFrameLayout`（控件 ID `0x7f110239`），两份 d5 的根都是 `MainPageDrawerLayout`（`0x7f111453`）。d5 内部也含有 d3 所用的 ActiveFrameLayout，判别时须看 `android:id/content` 的直接子节点。
+
+在 `classes3.dex` 中，`wg2.d` 的两种配置初始化方法 O 和 P 都为选中的根资源创建带有 `MainFragmentActivity` 描述的 `PreloadViewInfo`，并按资源 ID 存入映射。O 在 L 成立时选 d5，否则选 d3；P 要求 Q 和 L 均成立才选 d5。L 检查左滑手势和个人页侧边栏开关。主界面自身的 `I1` 还检查 `SingleTabSwipeStyleV715`，因此最终显示 d5 并不足以反推预加载配置也选了 d5。静态分派路径中，`asyncinflate.z.m` 遍历模块返回的预加载条目，满足条件时通过 `z.o` 调用 `NovelAsyncLayoutInflater.d`，后者将请求交给工作线程的队列提交方法。该方法有 `ArrayBlockingQueue.offer` 和 `put` 调用点。
+
+一次探索性冷启动为 1803 ms，主界面内容区的直接子节点为 d5 对应的根控件。在独立启动的新 PID 上又做两次正式复测（1889、2030 ms），均由 `am start -W` 确认为 COLD；系统视图树的直接子节点均为 `MainPageDrawerLayout`，控件 ID 均为 `0x7f111453`。一次早期采集在页面切换时未能唯一匹配内容区，未计入正式两次；复测工具在有限时间内重读同一 PID 的主界面树。两次均可确认显示了 d5，缓存命中与同步回退生成相同类型的根控件，仍需独立的分支执行记录来区分。
+
+本地 `check_reader_layout_preload.py <APK>` 已扩展到核对四份二进制 XML 与相关 DEX 操作数。`observe_reader_layout_root.py --serial <设备>` 保存两次正式复测的启动结果和最小视图树摘录。该记录为 `reader_main_layout_root_20261130_030133_855920.json`，SHA-256 为 `2fa620466b2712852597a1311d66fe2649147e3ca069a230544cdff935d1b7bf`。另用这两行实测根节点构造 d3 对照和错误 PID、控件 ID、层级反例，识别结果均符合预期。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
