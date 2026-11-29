@@ -3688,6 +3688,10 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 复核时先对两份 gzip 报告解压。低内存正文 SHA-256 为 `e75bff4a32744ea3c363e0632630339c84fbf3e9ec31799b0e92de91a492b2ff`，watchdog 正文为 `c7e296cc0b0e7572ab3b8b4b2b0b6b20d36f98819932058fdc366af348ef1a3b`。在低内存正文用 `rg -n '^(Subject:|\s*fore\s+TOP.*com\.dragon\.read|\s*(mRootProcess=|mResumedActivity:|ResumedActivity:))'` 定位身份与活动记录。三份完整转储的哈希见上一节。
 
+可在 Windows 采集端用[内存采样器](../platforms/bytedance/tomato/python/sample_android_memory.py)为后续运行保存同期计数。先选定 ADB 设备，然后运行 `python sample_android_memory.py --serial <设备序列号> --count 12 --interval 5`。可用 `--server-port` 选择本机已有的 ADB 服务。每行 JSON 包含 UTC 起点、采样耗时，以及 Windows 采集机和目标 Android 各自的总量、可用量（KiB）。Android 侧取自 `/proc/meminfo` 的 `MemTotal`、`MemAvailable`。连接云设备时，Windows 数值描述本地电脑，云服务宿主机的物理内存仍未知。
+
+本次用真实 Windows 计数器和不可达的 ADB 目标连续采集两次，两个采样窗口均保留了 PC 数值并标出 Android 缺失；整批退出码为 1。回归用受控输入验证了 Android 数值解析和同批后续采样恢复。当前尚无这台云手机的实时 Android 内存样本。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
