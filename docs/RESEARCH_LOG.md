@@ -3611,7 +3611,23 @@ foreach ($name in $names) {
 
 单独比较 11 月 4 日、5 日的两份 `SuspendVM()` 报告，`--frames 91` 得到一组，`--frames 92` 得到两组。按模块路径和相对 PC 对齐两份故障主线程栈，11 月 4 日共 112 帧，11 月 5 日共 150 帧。两份的 `#00` 至 `#90` 一致，最后一个共同前缀帧是 `ActivityThread.handleBindApplication`。11 月 4 日的 `#91` 为 `ActivityThread$H.handleMessage`，11 月 5 日的 `#91` 为 `art_quick_invoke_stub`，到 `#129` 才回到同一 `handleMessage` 位置。自此到各自栈底的 21 帧逐一相同。11 月 5 日多出的 38 帧中，`#96` 至 `#127` 的模块均标为 `frida-agent-64.so`。两份栈均未提供 Build ID；这些帧能确认当时记录到的调用路径，无法据此认定代理导致了崩溃。
 
-逐份核对上述两份报告的符号栈，两次故障发生时第 0 帧均为 `art::Dbg::SuspendVM()`，第 10 帧为 `XposedBridge.hookMethod`，第 28、34 帧来自雷电的 `JavaPatchEntry`，第 80、86 帧来自 Android 框架内的 `LDJavaHotPatchHelper`，第 90 帧为 `ActivityThread.handleBindApplication`。由此可以把故障场景定位到应用绑定期间，雷电 Java 热补丁正在注册方法钩子，主线程在 ART 的暂停虚拟机函数内收到信号。栈只记录了出错时的调用位置，无法判定造成访问异常的初始原因。
+对同一关机镜像中的七份完整编号转储，逐份校验 `memory map` 标注的行数，读取故障线程及同一 PID 下其他线程的 `backtrace`。下表仅计模块路径 `/memfd:frida-agent-64.so`。每份报告内的 TID 均不重复。两份 DropBox 摘要缺少完整映射表，不计入此表。
+
+| 转储编号 | 已记录线程数 | 总映射行数 | 目标模块映射行数 | 故障线程中的目标帧 | 含目标帧的其他线程数 | 其他线程中的目标帧数 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 00 | 193 | 5437 | 9 | 0 | 24 | 79 |
+| 01 | 175 | 4933 | 9 | 0 | 17 | 79 |
+| 02 | 193 | 5319 | 9 | 0 | 20 | 76 |
+| 03 | 187 | 5154 | 0 | 0 | 0 | 0 |
+| 04 | 59 | 2800 | 9 | 0 | 1 | 15 |
+| 08 | 254 | 6951 | 9 | 0 | 1 | 3 |
+| 09 | 213 | 6226 | 0 | 0 | 0 | 0 |
+
+在脚本目录运行 `python check_tombstone_module.py --process com.dragon.read --module /memfd:frida-agent-64.so`，末尾依次传入上表七份未压缩的完整转储路径，即可复算各列。输出顺序与输入相同。仅把线程回溯中的连续编号帧计作调用帧。映射表截断或行数不符会导致校验失败。[模块统计校验器](../platforms/bytedance/tomato/python/check_tombstone_module.py)
+
+01、02、03 的故障线程均在线程池限时等待路径上，用上节的 `--frames 15` 复算，这三份转储的 15 帧属于同一组。01、02 有上述模块的映射和其他线程帧，03 在采集时两处均无匹配。因此，观察到相同的故障线程栈不能作为该模块参与崩溃的证据。这些转储无法判断采集前该模块是否曾加载或卸载。
+
+逐份核对上述两份 DropBox 报告的符号栈，两次故障发生时第 0 帧均为 `art::Dbg::SuspendVM()`，第 10 帧为 `XposedBridge.hookMethod`，第 28、34 帧来自雷电的 `JavaPatchEntry`，第 80、86 帧来自 Android 框架内的 `LDJavaHotPatchHelper`，第 90 帧为 `ActivityThread.handleBindApplication`。由此可以把故障场景定位到应用绑定期间，雷电 Java 热补丁正在注册方法钩子，主线程在 ART 的暂停虚拟机函数内收到信号。栈只记录了出错时的调用位置，无法判定造成访问异常的初始原因。
 
 11 月 28 日的独立冷启动可作对照：`startup_extended.log` 第 610、611、623 至 625 行记录同一绑定入口下的补丁初始化抛出 DEX 映射异常，第 1478 行仍记录到该进程主线程的启动页 `onResume`。这一次有 Java 异常后继续运行的证据，11 月 4、5 日的两份报告则记录了致命原生信号；不能单凭绑定入口相同就合并统计。
 
