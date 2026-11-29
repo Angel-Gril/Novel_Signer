@@ -3579,6 +3579,15 @@ foreach ($name in $names) {
 
 另核对 `/data/tombstones` 保留的 10 份编号转储。7 份的故障进程名为 `com.dragon.read`，其内存映射均列出上述安装路径的 `base.apk`。这 7 份的 PID 均与前述两份 DropBox 原生崩溃报告不同；两份 DropBox 报告中也未找到该安装路径。由此可以核实其他 reader 运行加载过这个路径，11 月 4、5 日两个指定崩溃时刻的 APK 字节身份仍只有间接证据。
 
+对这 7 份转储，只取故障线程的第一段 `backtrace`，用 PID 是否等于 TID 判断主线程，按模块路径和模块内相对 PC 逐帧比较。7 份均为 `SIGSEGV`，栈顶分为两组：
+
+| 编号转储 | 故障线程与信号码 | 重复位置及其范围 |
+| --- | --- | --- |
+| 04、08 | 主线程，`SEGV_MAPERR` | 栈顶在 `libart.so` 的 `art::ClassLinker::LinkVirtualMethods`。两份从第 0 帧到第 8 帧一致，第 9 帧开始分开。04 的栈记录了 `ActivityThread.handleBindApplication`；08 保存的 256 帧没有该方法，无法由此确定它的生命周期阶段。 |
+| 00、01、02、03、09 | 非主线程，`SI_KERNEL` | 五份在 `boot.oat` 内命中同一栈顶位置，符号显示 `java.lang.System.currentTimeMillis [DEDUPED]`。从第 1 帧开始出现差异，五份已记录的调用链共有三种。共享的编译代码符号不足以单独归因于读取时间的逻辑。 |
+
+结合两份 DropBox 报告，现有九份记录中观察到三个不同的栈顶位置，只有先前两份落在 `SuspendVM()`。这些位置是程序收到信号时正在执行的代码；仅凭位置分组无法判定它们是否共享更早的故障原因。
+
 逐份核对上述两份报告的符号栈，两次故障发生时第 0 帧均为 `art::Dbg::SuspendVM()`，第 10 帧为 `XposedBridge.hookMethod`，第 28、34 帧来自雷电的 `JavaPatchEntry`，第 80、86 帧来自 Android 框架内的 `LDJavaHotPatchHelper`，第 90 帧为 `ActivityThread.handleBindApplication`。由此可以把故障场景定位到应用绑定期间，雷电 Java 热补丁正在注册方法钩子，主线程在 ART 的暂停虚拟机函数内收到信号。栈只记录了出错时的调用位置，无法判定造成访问异常的初始原因。
 
 11 月 28 日的独立冷启动可作对照：`startup_extended.log` 第 610、611、623 至 625 行记录同一绑定入口下的补丁初始化抛出 DEX 映射异常，第 1478 行仍记录到该进程主线程的启动页 `onResume`。这一次有 Java 异常后继续运行的证据，11 月 4、5 日的两份报告则记录了致命原生信号；不能单凭绑定入口相同就合并统计。
