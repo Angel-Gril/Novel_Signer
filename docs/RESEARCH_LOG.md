@@ -3690,7 +3690,9 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 可在 Windows 采集端用[内存采样器](../platforms/bytedance/tomato/python/sample_android_memory.py)为后续运行保存同期计数。先选定 ADB 设备，然后运行 `python sample_android_memory.py --serial <设备序列号> --count 12 --interval 5`。可用 `--server-port` 选择本机已有的 ADB 服务。每行 JSON 包含 UTC 起点、采样耗时，以及 Windows 采集机和目标 Android 各自的总量、可用量（KiB）。Android 侧取自 `/proc/meminfo` 的 `MemTotal`、`MemAvailable`。连接云设备时，Windows 数值描述本地电脑，云服务宿主机的物理内存仍未知。
 
-本次用真实 Windows 计数器和不可达的 ADB 目标连续采集两次，两个采样窗口均保留了 PC 数值并标出 Android 缺失；整批退出码为 1。回归用受控输入验证了 Android 数值解析和同批后续采样恢复。当前尚无这台云手机的实时 Android 内存样本。
+首次用真实 Windows 计数器和不可达的 ADB 目标连续采集两次，两个采样窗口均保留了 PC 数值并标出 Android 缺失；整批退出码为 1。回归用受控输入验证了 Android 数值解析和同批后续采样恢复。
+
+11 月 29 日 19:52（UTC+8），通过 Sakura Frp 面板登记的 ADB 隧道连接到已完成启动的 Android 13 云手机。以 5 秒间隔采集三次，三行均有两端的可用内存。Android 的 `MemTotal` 均为 8,388,608 KiB，`MemAvailable` 依次为 6,563,780、6,572,116、6,541,580 KiB。同期 Windows 采集机的可用物理内存为 2,152,600、2,144,876、2,149,980 KiB。三次采样耗时分别为 432、350、200 ms。原始 JSONL 为 `cloudphone_frp_memory_20261129_195214.jsonl`，SHA-256 为 `13601635e66ff0b4f5e7c9fc7852fcd2b50c7868c745929e42811f0027c44ef1`。这次采样发生在另一台设备，不能补齐此前模拟器崩溃时的内存数据。
 
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
