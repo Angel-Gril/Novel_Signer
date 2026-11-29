@@ -3649,6 +3649,25 @@ foreach ($name in $names) {
 
 10 份编号转储各有不同的故障 PID。将上述 DropBox 记录归并到对应的编号转储后，按故障栈顶统计，应用绑定期间的 `SuspendVM()` 有 3 次，`ClassLinker::LinkVirtualMethods` 有 2 次，`boot.oat` 的共享时钟位置有 5 次。这些转储全部可关联到 reader。这个样本集缺少其他应用的对照记录。
 
+将三份转储与 11 月 28 日的冷启动按同一组主线程日志对齐。三个时间点依次取 `XposedInit` 的 reader 应用绑定记录、`ModuleManager` 的 `Loading class com.android.javapatch.JavaPatchEntry` 和 `JavaPatchEntry` 的 `hook com.dragon.read`。每次均要求发出日志的 PID 和 TID 等于该次 reader 主进程 PID。转储中重复收录的同一行只计一次。下表用同一次运行的日志时间戳相减。
+
+| 运行 | 从绑定日志到类加载日志 | 从类加载日志到补丁日志 | 补丁日志之后的主线程证据 |
+| --- | ---: | ---: | --- |
+| 11 月 1 日，07 | 26 ms | 7,344 ms | 13 ms 后记录两条 `libnb` 查询；转储栈顶为 `SuspendVM()`。 |
+| 11 月 4 日，05 | 40 ms | 8,000 ms | 7 ms 后记录同样两条查询；转储栈顶为 `SuspendVM()`。 |
+| 11 月 5 日，06 | 10,064 ms | 10 ms | 8 ms 后记录同样两条查询；转储栈顶为 `SuspendVM()`。 |
+| 11 月 28 日，冷启动 | 320 ms | 83,346 ms | 497 ms 后记录补丁初始化失败；60,549 ms 后启动页进入 `onResume`。 |
+
+三份转储中的两条 `libnb` 记录分别查询原生桥接层的兼容性和路径支持。日志没有给出查询结果或主线程收到致命信号的精确时刻。11 月 28 日样本在类加载日志与补丁日志之间的间隔最长，之后仍进入启动页；这个区间的长短不能单独区分上述两种结局。11 月 29 日的独立对照在 `startup.log` 第 1034 行记录 `onResume`，6,771 ms 后在第 1038 行由 ActivityManager 记录 `Displayed`。这份日志没有上述补丁标记。
+
+对 11 月 28 日的 `startup_extended.log`，三个共同标记对应行号 95、106、609，异常和启动页恢复分别对应 610、1478。下列命令用原始时间戳复核从第 609 行到第 1478 行的 60,549 ms。`--event` 的值保留原始消息的前导空格。三份转储的校验依据为各文件的 SHA-256 及故障线程内嵌日志；两份冷启动日志的 SHA-256 见各自的采集记录。
+
+```sh
+python check_logcat_event_sequence.py startup_extended.log --process com.dragon.read --start-line 62 --timestamps \
+  --event 'JavaPatchEntry= hook com.dragon.read' \
+  --event 'am_on_resume_called=[0,com.dragon.read.pages.splash.SplashActivity,RESUME_ACTIVITY]'
+```
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

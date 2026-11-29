@@ -12,8 +12,8 @@ from pathlib import Path
 
 
 THREADTIME = re.compile(
-    r"\s*\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+\s+"
-    r"(\d+)\s+(\d+)\s+[VDIWEFS]\s+([^\s:]+)\s*: (.*)"
+    r"\s*(?P<timestamp>\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+)\s+"
+    r"(?P<pid>\d+)\s+(?P<tid>\d+)\s+[VDIWEFS]\s+(?P<tag>[^\s:]+)\s*: (?P<message>.*)"
 )
 
 
@@ -29,7 +29,7 @@ def process_event(tag, message):
     raise ValueError("malformed process lifecycle event")
 
 
-def find_sequence(lines, process, start_line, tid, events):
+def find_sequence(lines, process, start_line, tid, events, *, timestamps=False):
     if start_line < 1 or (tid is not None and tid < 1):
         raise ValueError("line and thread numbers must be positive")
     selectors = []
@@ -43,30 +43,37 @@ def find_sequence(lines, process, start_line, tid, events):
 
     pid = None
     found = []
+    event_times = []
     for number, line in enumerate(lines, 1):
         if number < start_line:
             continue
         record = THREADTIME.fullmatch(line.rstrip("\r\n"))
         if number == start_line:
-            if record and record[3] == "am_proc_start":
-                pid, name = process_event(record[3], record[4])
+            if record and record["tag"] == "am_proc_start":
+                pid, name = process_event(record["tag"], record["message"])
                 if name == process and pid > 0:
                     tid = pid if tid is None else tid
+                    start_time = record["timestamp"]
                     continue
             raise ValueError("start line does not identify the requested process")
         if not record:
             continue
-        tag, message = record[3], record[4]
+        tag, message = record["tag"], record["message"]
         lifecycle = process_event(tag, message)
         if lifecycle and lifecycle[0] == pid:
             raise ValueError(f"process lifetime ended before the full sequence at line {number}")
-        if int(record[1]) != pid or int(record[2]) != tid:
+        if int(record["pid"]) != pid or int(record["tid"]) != tid:
             continue
         event = (tag, message)
         if event == selectors[len(found)]:
             found.append(number)
+            if timestamps:
+                event_times.append(record["timestamp"])
             if len(found) == len(selectors):
-                return dict(start_line=start_line, pid=pid, tid=tid, event_lines=found)
+                result = dict(start_line=start_line, pid=pid, tid=tid, event_lines=found)
+                if timestamps:
+                    result.update(start_timestamp=start_time, event_timestamps=event_times)
+                return result
         elif event in selectors:
             raise ValueError(f"requested event appeared out of order at line {number}")
     if pid is None:
@@ -80,11 +87,13 @@ def main():
     parser.add_argument("--process", required=True, help="exact Android process name")
     parser.add_argument("--start-line", type=int, required=True, help="1-based am_proc_start line")
     parser.add_argument("--tid", type=int, help="thread ID (defaults to the main thread)")
+    parser.add_argument("--timestamps", action="store_true", help="include logcat timestamps for the start and matched events")
     parser.add_argument("--event", action="append", required=True, metavar="TAG=MESSAGE")
     args = parser.parse_args()
     try:
         with args.capture.open(encoding="utf-8-sig") as capture:
-            result = find_sequence(capture, args.process, args.start_line, args.tid, args.event)
+            result = find_sequence(capture, args.process, args.start_line, args.tid, args.event,
+                                   timestamps=args.timestamps)
     except (OSError, ValueError) as error:
         parser.exit(1, f"UNVERIFIED: {error}\n")
     print(json.dumps(result))

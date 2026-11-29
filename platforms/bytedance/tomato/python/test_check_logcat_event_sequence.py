@@ -52,6 +52,16 @@ class LogcatEventSequenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "1 of 2"):
             find_sequence([START, line("Trace", "begin")], "example.app", 1, None, EVENTS)
 
+    def test_timestamps_are_verbatim_and_follow_only_selected_events(self):
+        start = START.replace("11-28 01:30:00.123", "12-31 23:59:59.999")
+        first = line("Trace", "begin").replace("11-28 01:30:00.123", "01-01 00:00:00.000001")
+        last = line("Trace", "end").replace("11-28 01:30:00.123", "01-01 00:00:00.001")
+        logs = [start, line("Trace", "begin", tid=102), first, last]
+        result = find_sequence(logs, "example.app", 1, None, EVENTS, timestamps=True)
+        self.assertEqual(result["start_timestamp"], "12-31 23:59:59.999")
+        self.assertEqual(result["event_lines"], [3, 4])
+        self.assertEqual(result["event_timestamps"], ["01-01 00:00:00.000001", "01-01 00:00:00.001"])
+
 
 if __name__ == "__main__":
     unittest.main()
