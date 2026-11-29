@@ -3586,6 +3586,17 @@ foreach ($name in $names) {
 | 04、08 | 主线程，`SEGV_MAPERR` | 栈顶在 `libart.so` 的 `art::ClassLinker::LinkVirtualMethods`。两份从第 0 帧到第 8 帧一致，第 9 帧开始分开。04 的栈记录了 `ActivityThread.handleBindApplication`；08 保存的 256 帧没有该方法，无法由此确定它的生命周期阶段。 |
 | 00、01、02、03、09 | 非主线程，`SI_KERNEL` | 五份在 `boot.oat` 内命中同一栈顶位置，符号显示 `java.lang.System.currentTimeMillis [DEDUPED]`。从第 1 帧开始出现差异，五份已记录的调用链共有三种。共享的编译代码符号不足以单独归因于读取时间的逻辑。 |
 
+这五份完整转储还各自保留了一段主线程栈。按 Android 的线程段分隔符拆分，在后续线程段中要求进程名为 `com.dragon.read`、PID 与故障进程一致、TID 等于 PID，每份都恰好匹配一段。取该段的 `backtrace` 得到下表。线程栈反映采集该线程时的状态，无法给出操作持续时间。
+
+| 转储编号 | 采集时主线程的位置 |
+| --- | --- |
+| 00 | 顶帧为 ART 的 `ClassLinker::ResolveMethod`，下面可见解释器执行虚方法调用。 |
+| 01 | `IPCThreadState::waitForResponse` 等待 Binder 回复，第 8 帧为媒体会话服务的 `ISessionManager$Stub$Proxy.createSession`。 |
+| 03 | 同样在等待 Binder 回复，第 8 帧为活动管理服务的 `IActivityManager$Stub$Proxy.registerReceiver`。 |
+| 02、09 | 栈顶包含 futex 等待，第 3、4 帧分别为 debuggerd 信号处理函数和 ART 的 `SignalChain::Handler`。这份等待栈不能用来推断信号处理之前的应用锁竞争。 |
+
+五份报告在故障线程分组中仍属同一组。两次 Binder 等待涉及不同服务；仅凭截取到的主线程栈，不能确定任一服务与后台线程收到的致命信号存在因果关系。
+
 结合两份 DropBox 报告，现有九份记录中观察到三个不同的栈顶位置，只有先前两份落在 `SuspendVM()`。这些位置是程序收到信号时正在执行的代码；仅凭位置分组无法判定它们是否共享更早的故障原因。
 
 使用[崩溃分组校验器](../platforms/bytedance/tomato/python/check_tombstone_groups.py)可直接复算。将报告路径按顺序传给 `python check_tombstone_groups.py --process com.dragon.read`，支持普通文本和 gzip。这里的输入顺序为上表两份原生崩溃报告（按时间先后），再接编号 00、01、02、03、04、08、09 的完整转储。不要加入 ANR 报告。输出按输入序号（从 1 开始）列出各组及其中的主线程数量。实测得到输入 1、2 一组（2 个主线程），输入 3、4、5、6、9 一组（0 个主线程），输入 7、8 一组（2 个主线程）。

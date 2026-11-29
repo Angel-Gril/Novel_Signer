@@ -42,6 +42,14 @@ class TombstoneTests(unittest.TestCase):
             with self.subTest(damaged=damaged), self.assertRaises(ValueError):
                 crash_site(BytesIO(damaged), PROCESS)
 
+    def test_background_fault_with_a_later_main_thread_stack(self):
+        fault = RAW.replace(b"tid: 11, name: reader", b"tid: 25, name: helper")
+        main = (b"--- --- ---\npid: 11, tid: 11, name: reader  >>> sample.reader <<<\n"
+                b"backtrace:\n    #00 pc 0042 /system/lib64/libbinder.so (waitForResponse)\n")
+        site, is_main = crash_site(BytesIO(fault + b"\n" + main), PROCESS)
+        self.assertFalse(is_main)
+        self.assertEqual(site, crash_site(BytesIO(RAW), PROCESS)[0])
+
     def test_group_identity_and_input_ordinals(self):
         samples = [RAW, gzip.compress(RAW.replace(b"tid: 11", b"tid: 25").replace(b"001a", b"1A")),
                    RAW.replace(b"001a", b"001b"), RAW.replace(b"/system/", b"/vendor/"),
