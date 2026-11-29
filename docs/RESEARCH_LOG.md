@@ -3700,7 +3700,11 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 以 Windows UTC 时钟记录采样开始时间，每 3 秒采一次，从启动命令前开始，共获得 11 对有效样本。Android `MemAvailable` 首次为 6,633,432 KiB，最低 5,819,324 KiB，末次为 6,038,740 KiB。同期 Windows 可用物理内存范围为 2,164,364 至 2,217,144 KiB。这些计数反映整台设备的可用内存。启动前后 `dumpsys activity exit-info com.dragon.read` 的结果逐字节相同。后续用 `dumpsys activity activities` 与 `dumpsys window displays` 核对，主页仍为恢复且获得焦点的 Activity，主进程 PID 与本次启动相同。
 
-云手机安装包版本码同为 72532，文件长 186,613,854 字节，SHA-256 为 `2aebb1e98f96f8f4f66e136c435a6b93b6576d849f836d3d6e2028e44cacb36b`。雷电归档样本长 135,258,081 字节，哈希见前文。按两个 APK 的 ZIP 中央目录核对，两者均有 27 个顶层 DEX，`lib/<ABI>/*.so` 均只含 `arm64-v8a`。云手机包有 141 个此类库，归档包有 139 个；这些库在 ZIP 中的存储大小总计分别为 70,955,274 和 30,168,687 字节，顶层 DEX 分别为 86,282,954 和 76,547,710 字节。本次成功启动仅验证云手机现有安装，设备与 APK 均不同，无法据此单独解释此前模拟器的崩溃。
+云手机安装包版本码同为 72532，文件长 186,613,854 字节，SHA-256 为 `2aebb1e98f96f8f4f66e136c435a6b93b6576d849f836d3d6e2028e44cacb36b`。雷电归档样本长 135,258,081 字节，哈希见前文。按两个 APK 的 ZIP 中央目录核对，两者均有 27 个顶层 DEX，`lib/<ABI>/*.so` 均只含 `arm64-v8a`。云手机包有 141 个匹配此路径的条目，归档包有 139 个。这些条目在 ZIP 中的存储大小总计分别为 70,955,274 和 30,168,687 字节，顶层 DEX 分别为 86,282,954 和 76,547,710 字节。本次成功启动仅验证云手机现有安装，设备与 APK 均不同，无法据此单独解释此前模拟器的崩溃。
+
+本地一份标记为 `gadget` 的 APK 与云手机安装包的整包 SHA-256 一致。用 Android Build Tools 35.0.0 的 `apksigner verify --verbose --print-certs` 分别验证该文件和雷电归档样本，两份均通过 v1、v2、v3 签名验证，各有一个当前签名者。签名证书 SHA-256 分别为 `dad61dc4e25b467f7e723d36887f1dd740fa5c3d6ad1a70115ba54794d8df248`（云手机）和 `1a5a89132e82ed5b9b2aa05cbf138b6a00096326cf90a1c17480aa0af1f0a163`（雷电归档）。
+
+两份 APK 内均无重名 ZIP 条目。按完整路径配对后，逐条解压并计算 SHA-256，21,769 个同名条目中有 21,767 个内容相同，包括 `AndroidManifest.xml`、26 个顶层 DEX 和全部 139 个共有的 `.so` 条目。内容不同的两个同名条目为 `classes3.dex` 和一个 v1 签名文件。该 DEX 从归档包的 8,234,720 字节增至云手机包的 9,270,624 字节，ZIP 存储方式也从 Deflate 变为不压缩。云手机独有的两个 `.so` 条目分别是 39,376,688 字节的 ELF 文件和 128 字节的非 ELF 文件；两份包各自独有的其余条目均为 v1 签名文件。这些结果确认了代码与签名差异，未测量差异对启动耗时的单独影响。
 
 原始 `system_events.log`、`memory.jsonl` 和 `zip_comparison.json` 的 SHA-256 依次为 `c0a06d546b92807a7a70be1b88c0be2d72f001af2ac1a317fd3856b6762c1b81`、`65149cbe10b2524c7d38dbc16609fdc78d2e695ea77a2087e4b1ec566a80aed2`、`3d373170e4f17124cff80a7cfdbdf4b9da2d9fdfa6a546a3421b3d93892c2317`。
 
