@@ -3970,6 +3970,16 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 本地分析器 `check_reader_thread_runtime_20261129.py <目录> --splash-main <试次标签...>` 可输出各次遍历数、时间覆盖、短名称排名及不同线程身份数。两批 80 ms 数据分别使用 `cloudphone_compare_scanners_cpu_20261130_000540` 的 `1-awk` 至 `6-awk`、`cloudphone_compare_pauses_cpu_20261130_001738` 的 `1-awk80` 至 `6-awk80`。160 ms 对照为 `cloudphone_compare_stop_awk_cpu_cpu_20261130_012633` 的全部 8 次。三批原始文件清单均已按前文摘要复核。
 
+### 2026-11-30 主界面布局预加载线程与缓存未命中路径
+
+使用与云手机实际安装包 SHA-256 完全一致的 APK（`2aebb1e98f96f8f4f66e136c435a6b93b6576d849f836d3d6e2028e44cacb36b`）。上节采样中的内核线程短名 `NovelAsyncLayou` 与客户端创建的线程名前 15 个字符一致。`classes3.dex` 中，`NovelAsyncLayoutInflater.c` 将 `NovelAsyncLayoutInflater-` 和整数拼成线程名，构造工作线程并调用 `Thread.start`。工作线程的 `run` 从 `ArrayBlockingQueue.take` 取任务，在一条执行路径上调用 Android 的 `LayoutInflater.inflate` 并向回调传入 View。这把观察到的短名称对应到后台布局预加载实现，样本中的各个整数后缀仍未知。
+
+在 `classes8.dex`，`MainFragmentActivity.onCreate` 先调用 `V4(ViewGroup)`，再把返回的 View 交给 `setContentView`。`V4` 的两个布局资源分支都进入 `asyncinflate.w.d`。该方法可直接走同步构建，也可进入预加载管理器 `z.e`。`z.n` 按资源 ID 检查缓存并读取 View 列表，键不存在或列表无可用项时可以返回空；调用方有通过 `z.j` 在当前线程构建布局的路径。在这条回退路径中，客户端可以先移除匹配的排队任务，再调用 `LayoutInflater.inflate`。因此此实现允许主界面在没有现成 View 时继续创建。工作线程的 `take` 等待队列来任务，不能作为主界面在等工作线程的证据。
+
+运行核对使用同一台云手机。一次正常冷启动耗时 1993 ms，按本次 PID 与启动时间筛出的 main 日志有 1922 行，其中未找到预加载管理器标签或缓存命中标记。另一次通过 Android 自带的启动 profiler 以 2 ms 间隔请求采样，达到主界面，停止 profiler 后文件为 0 字节。两次均未取得可判定这次布局是否命中缓存的运行记录，86.5 ms 仍是上节线程 CPU 的中位数。
+
+本地可运行 `check_reader_layout_preload.py <云手机同哈希APK>`，用只读 DEX 解码器复核 12 个方法中的 23 个指令操作数。关键 DEX 文件内偏移为：工作线程取队列 `0x59dda8` 与构建 View `0x59df14`，主界面取得根视图 `0x42b3d6` 与安装视图 `0x42b3de`，预加载管理器读取缓存 `0x5a2a3e` 与回退方法构建 View `0x5a2464`。同版本码但不同 SHA-256 的归档 APK 已通过反例校验。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
