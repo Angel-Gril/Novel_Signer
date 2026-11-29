@@ -3694,6 +3694,16 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 11 月 29 日 19:52（UTC+8），通过 Sakura Frp 面板登记的 ADB 隧道连接到已完成启动的 Android 13 云手机。以 5 秒间隔采集三次，三行均有两端的可用内存。Android 的 `MemTotal` 均为 8,388,608 KiB，`MemAvailable` 依次为 6,563,780、6,572,116、6,541,580 KiB。同期 Windows 采集机的可用物理内存为 2,152,600、2,144,876、2,149,980 KiB。三次采样耗时分别为 432、350、200 ms。原始 JSONL 为 `cloudphone_frp_memory_20261129_195214.jsonl`，SHA-256 为 `13601635e66ff0b4f5e7c9fc7852fcd2b50c7868c745929e42811f0027c44ef1`。这次采样发生在另一台设备，不能补齐此前模拟器崩溃时的内存数据。
 
+### 2026-11-29 云手机 reader 冷启动与配对内存采样
+
+证据等级为 `Sample verified`。在同一台 Android 13 云手机上，启动前 `pidof com.dragon.read` 没有返回 PID。从已安装应用的桌面入口发起一次启动，保持应用数据。采集目录为 `cloudphone_reader_launch_20261129_200014`。`am start -W` 返回 `Status: ok`、`LaunchState: COLD`、`TotalTime: 1805`。目标窗口是主页 `MainFragmentActivity`。系统日志第 4 行是 reader 进程启动，第 10、15 行分别是启动页和主页的恢复事件。两条恢复事件具有相同的发出 PID 和 TID。在事件校验器中显式指定日志里的 TID 即可复核，两条事件间隔 170 ms。第 16、18 行的系统启动耗时事件和 `Displayed` 均报告 1805 ms。
+
+以 Windows UTC 时钟记录采样开始时间，每 3 秒采一次，从启动命令前开始，共获得 11 对有效样本。Android `MemAvailable` 首次为 6,633,432 KiB，最低 5,819,324 KiB，末次为 6,038,740 KiB。同期 Windows 可用物理内存范围为 2,164,364 至 2,217,144 KiB。这些计数反映整台设备的可用内存。启动前后 `dumpsys activity exit-info com.dragon.read` 的结果逐字节相同。后续用 `dumpsys activity activities` 与 `dumpsys window displays` 核对，主页仍为恢复且获得焦点的 Activity，主进程 PID 与本次启动相同。
+
+云手机安装包版本码同为 72532，文件长 186,613,854 字节，SHA-256 为 `2aebb1e98f96f8f4f66e136c435a6b93b6576d849f836d3d6e2028e44cacb36b`。雷电归档样本长 135,258,081 字节，哈希见前文。按两个 APK 的 ZIP 中央目录核对，两者均有 27 个顶层 DEX，`lib/<ABI>/*.so` 均只含 `arm64-v8a`。云手机包有 141 个此类库，归档包有 139 个；这些库在 ZIP 中的存储大小总计分别为 70,955,274 和 30,168,687 字节，顶层 DEX 分别为 86,282,954 和 76,547,710 字节。本次成功启动仅验证云手机现有安装，设备与 APK 均不同，无法据此单独解释此前模拟器的崩溃。
+
+原始 `system_events.log`、`memory.jsonl` 和 `zip_comparison.json` 的 SHA-256 依次为 `c0a06d546b92807a7a70be1b88c0be2d72f001af2ac1a317fd3856b6762c1b81`、`65149cbe10b2524c7d38dbc16609fdc78d2e695ea77a2087e4b1ec566a80aed2`、`3d373170e4f17124cff80a7cfdbdf4b9da2d9fdfa6a546a3421b3d93892c2317`。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
