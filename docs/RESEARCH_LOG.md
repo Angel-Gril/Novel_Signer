@@ -3575,6 +3575,10 @@ foreach ($name in $names) {
 
 两次原生崩溃的 TID 均与 reader 进程 PID 相同，信号均为 `SIGSEGV / SEGV_ACCERR`。栈顶位于系统 `libart.so`，其后两帧均来自雷电系统 Java 补丁目录中的 `libjavahelper.so`。两份报告的前三帧逐一比较，模块路径和模块内相对 PC 均相同。这说明主线程上重复出现了同一崩溃位置。报告本身不足以判定哪个组件引入了错误，也没有提供当时 APK 的文件哈希。
 
+逐份核对上述两份报告的符号栈，两次故障发生时第 0 帧均为 `art::Dbg::SuspendVM()`，第 10 帧为 `XposedBridge.hookMethod`，第 28、34 帧来自雷电的 `JavaPatchEntry`，第 80、86 帧来自 Android 框架内的 `LDJavaHotPatchHelper`，第 90 帧为 `ActivityThread.handleBindApplication`。由此可以把故障场景定位到应用绑定期间，雷电 Java 热补丁正在注册方法钩子，主线程在 ART 的暂停虚拟机函数内收到信号。栈只记录了出错时的调用位置，无法判定造成访问异常的初始原因。
+
+11 月 28 日的独立冷启动可作对照：`startup_extended.log` 第 610、611、623 至 625 行记录同一绑定入口下的补丁初始化抛出 DEX 映射异常，第 1478 行仍记录到该进程主线程的启动页 `onResume`。这一次有 Java 异常后继续运行的证据，11 月 4、5 日的两份报告则记录了致命原生信号；不能单凭绑定入口相同就合并统计。
+
 输入超时报告记录等待队列长度为 2，队首事件已等待 39606.1 毫秒。附件中有 system_server 和输入法的线程转储，缺少 reader 主线程转储，无法还原该线程当时的调用栈。下载服务超时归属于 `com.dragon.read:downloader`；报告中 12.084 秒采样窗口内的 76% CPU 为这个下载进程的统计。这些历史记录与 11 月 28 日冷启动及离线 VM 回放属于不同运行。
 
 ### 2026-11-29 单核实例关机时的来宾执行状态
