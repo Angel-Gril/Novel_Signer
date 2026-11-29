@@ -3990,6 +3990,16 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 本地 `check_reader_layout_preload.py <APK>` 已扩展到核对四份二进制 XML 与相关 DEX 操作数。`observe_reader_layout_root.py --serial <设备>` 保存两次正式复测的启动结果和最小视图树摘录。该记录为 `reader_main_layout_root_20261130_030133_855920.json`，SHA-256 为 `2fa620466b2712852597a1311d66fe2649147e3ca069a230544cdff935d1b7bf`。另用这两行实测根节点构造 d3 对照和错误 PID、控件 ID、层级反例，识别结果均符合预期。
 
+### 2026-11-30 主界面布局缓存来源的上报与日志可见性
+
+继续使用上节同哈希的云手机 APK。在 `classes3.dex` 中，预加载配置的描述字段进入 `PreloadViewInfo.mDesc`。结果回调的一个实现 `wg2.l.c` 在 View 和预加载条目均非空时向后台线程提交任务。`wg2.l.j` 从该条目取描述作 `layout_name`，把两个布尔参数分别作为 `from_cache` 和 `fallback`，以事件名 `async_view_cache_info` 调用 `ReportManager.onReport`。前文两种主界面根布局使用相同的描述 `MainFragmentActivity`，底栏等条目的描述另有后缀。只有把根布局对应的上报记录与同一次启动的视图树配对，才能用这些字段判定该次 d5 的来源。
+
+上报调用位于 DEX 文件内偏移 `0x81b32c`。随后 `0x81b332` 读取私有静态 final 布尔字段 `wg2.l.e`，条件分支控制是否输出包含 `fromCache` 和 `fallback` 的调试日志。DEX 没有为这个类编码显式静态初值，在该类全部方法中也未找到对该字段的直接写入，因而该调试输出默认关闭。调用上报接口和日志可见性是两项独立观测；此处也未验证上报是否被后端接收。
+
+探索性启动期间执行过清理默认 logcat 缓冲区的命令，清理和启动并行，该次日志排除。两次正式复测均先记录设备时间，以新 PID 过滤 main、system、events 缓冲区。在确认内容区根节点后再观察 5 秒。两次均为 COLD，耗时分别为 1913、1984 ms，根节点均为 d5。两个窗口分别得到 5255、5208 行，均含该 PID 的启动页和主界面创建事件各一条，未发现上述事件名或缓存调试字段。两次缓存来源均未知。当前 shell 读取应用私有首选项被拒绝，设备上的生效开关也未直接读出。
+
+本地 `check_reader_layout_preload.py` 核对了描述字段、上报与调试日志调用点及布尔字段的初始化。用 `observe_reader_layout_root.py --serial <设备> --cache-log` 可重复两次观测。事件标记正例及缺少、重复生命周期事件的反例通过。复测摘要 `reader_main_layout_cache_log_20261130_041543_789834.json` 的 SHA-256 为 `0fb254847036369613eb3f6d7333514b4ffe6c075808b0b74ccbb00be63aff21`。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
