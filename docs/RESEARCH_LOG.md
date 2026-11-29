@@ -3562,6 +3562,12 @@ foreach ($name in $names) {
 
 本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
 
+### 2026-11-29 单核实例关机时的来宾执行状态
+
+证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
+
+成功样本有独立的来宾证据：`reader_cold_start_20261129_0051/startup.log` 第 760 行由 ActivityManager 记录 `Finished processing BOOT_COMPLETED for u0`。下次已有设备连接时，可用 `adb -s $serial logcat -b events -b system -v threadtime -s boot_progress_start:I boot_progress_system_run:I boot_progress_pms_ready:I boot_progress_ams_ready:I ActivityManager:I` 获取系统启动事件。命令可读出仍在缓冲区内的历史事件并继续采集；ADB 接通之前的状态只能根据随后保留下来的记录核对。
+
 ### 2026-11-29 两次雷电开机的 94% 进度与终点
 
 证据等级为 `Sample verified`。以雷电前端首次记录 1% 的时刻为各自起点。两次均出现 `CPlayerImpl::onFsInfoBootNotify`，其消息含来宾文件系统容量和剩余空间。随后两次均达到 94%，但只有成功样本出现 `CPlayerImpl::onAndroidStarted`。
