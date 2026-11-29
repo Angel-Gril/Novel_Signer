@@ -3562,6 +3562,21 @@ foreach ($name in $names) {
 
 本地采集目录为 `reader_cold_start_20261129_0051`。`before_launch.log`、`startup.log`、`gfxinfo.txt` 的 SHA-256 依次为 `ec96c904d9642e8f1e874649829c07e36fb8ea323be83e7f11428c86a6a88af5`、`0face38b43b4fbe2e440545bd50147167d73101ed6eb1818e2e140fa32bdb6e4`、`2a8d3ad4a5586ff33a6a2508da6f38dce13768348aad155e0764eff4f320b244`。复用下节的事件顺序校验命令，将输入换为本次 `startup.log`、起始行换为 1006，可得到事件行号 `[1032, 1033, 1034]`。
 
+### 2026-11-29 从关机磁盘核对 reader 的原生崩溃与无响应报告
+
+证据等级为 `Sample verified`。只读打开雷电 0 号实例的 `data.vmdk`，从第 2 分区的 `/system/dropbox`（Android 挂载路径为 `/data/system/dropbox`）读取系统报告。下表四份报告均标记为 `com.dragon.read v72532 (7.2.5.32)`。时间取自 DropBox 条目名并转换为 UTC+8。SHA-256 按报告内容的原始字节计算，gzip 文件先解压。
+
+| 条目时间 | 进程和事件 | 报告内容 SHA-256 |
+| --- | --- | --- |
+| 11 月 4 日 07:59:38 | reader 主进程原生崩溃 | `361ea05bcc1fb5bf7df5beb30a2796b3d72d17598de6c6ec71c4013010f6cc39` |
+| 11 月 4 日 21:23:52 | reader 主进程输入分发超时 | `16ace68dc4cd65d2ddf4eff84a9313735ddce707f6944016354c96080dc662e6` |
+| 11 月 5 日 14:01:35 | reader 主进程原生崩溃 | `36fe42c38f36c8dd1c002f8985e173d223eac2beb8071e86ec5ba1b758c80381` |
+| 11 月 5 日 14:46:06 | 独立下载进程的服务执行超时 | `10feadc46d0c26d4f48ebdc5d04a2bfc589a699ef547be1bd56cd423a94516a7` |
+
+两次原生崩溃的 TID 均与 reader 进程 PID 相同，信号均为 `SIGSEGV / SEGV_ACCERR`。栈顶位于系统 `libart.so`，其后两帧均来自雷电系统 Java 补丁目录中的 `libjavahelper.so`。两份报告的前三帧逐一比较，模块路径和模块内相对 PC 均相同。这说明主线程上重复出现了同一崩溃位置。报告本身不足以判定哪个组件引入了错误，也没有提供当时 APK 的文件哈希。
+
+输入超时报告记录等待队列长度为 2，队首事件已等待 39606.1 毫秒。附件中有 system_server 和输入法的线程转储，缺少 reader 主线程转储，无法还原该线程当时的调用栈。下载服务超时归属于 `com.dragon.read:downloader`；报告中 12.084 秒采样窗口内的 76% CPU 为这个下载进程的统计。这些历史记录与 11 月 28 日冷启动及离线 VM 回放属于不同运行。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
