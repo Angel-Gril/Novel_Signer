@@ -3588,6 +3588,10 @@ foreach ($name in $names) {
 
 结合两份 DropBox 报告，现有九份记录中观察到三个不同的栈顶位置，只有先前两份落在 `SuspendVM()`。这些位置是程序收到信号时正在执行的代码；仅凭位置分组无法判定它们是否共享更早的故障原因。
 
+使用[崩溃分组校验器](../platforms/bytedance/tomato/python/check_tombstone_groups.py)可直接复算。将报告路径按顺序传给 `python check_tombstone_groups.py --process com.dragon.read`，支持普通文本和 gzip。这里的输入顺序为上表两份原生崩溃报告（按时间先后），再接编号 00、01、02、03、04、08、09 的完整转储。不要加入 ANR 报告。输出按输入序号（从 1 开始）列出各组及其中的主线程数量。实测得到输入 1、2 一组（2 个主线程），输入 3、4、5、6、9 一组（0 个主线程），输入 7、8 一组（2 个主线程）。
+
+分组使用故障线程第 0 帧的模块路径和模块内相对 PC，同时保留 ABI、信号、信号码及报告提供的 Build ID。缺少 Build ID 时，路径及位置相同无法证明跨构建的代码相同。两份 DropBox 报告内层进程名均为 `<pre-initialized>`，工具在外层进程名匹配且两层 PID 一致时接受此占位名。重复内容（含 gzip 副本）、身份冲突或缺少故障线程第 0 帧均导致整次命令校验失败。
+
 逐份核对上述两份报告的符号栈，两次故障发生时第 0 帧均为 `art::Dbg::SuspendVM()`，第 10 帧为 `XposedBridge.hookMethod`，第 28、34 帧来自雷电的 `JavaPatchEntry`，第 80、86 帧来自 Android 框架内的 `LDJavaHotPatchHelper`，第 90 帧为 `ActivityThread.handleBindApplication`。由此可以把故障场景定位到应用绑定期间，雷电 Java 热补丁正在注册方法钩子，主线程在 ART 的暂停虚拟机函数内收到信号。栈只记录了出错时的调用位置，无法判定造成访问异常的初始原因。
 
 11 月 28 日的独立冷启动可作对照：`startup_extended.log` 第 610、611、623 至 625 行记录同一绑定入口下的补丁初始化抛出 DEX 映射异常，第 1478 行仍记录到该进程主线程的启动页 `onResume`。这一次有 Java 异常后继续运行的证据，11 月 4、5 日的两份报告则记录了致命原生信号；不能单凭绑定入口相同就合并统计。
