@@ -4000,6 +4000,26 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 本地 `check_reader_layout_preload.py` 核对了描述字段、上报与调试日志调用点及布尔字段的初始化。用 `observe_reader_layout_root.py --serial <设备> --cache-log` 可重复两次观测。事件标记正例及缺少、重复生命周期事件的反例通过。复测摘要 `reader_main_layout_cache_log_20261130_041543_789834.json` 的 SHA-256 为 `0fb254847036369613eb3f6d7333514b4ffe6c075808b0b74ccbb00be63aff21`。
 
+### 2026-11-30 主布局缓存回调的三个结果
+
+证据等级为 `Static only`。在上节云手机同哈希 APK 中，`classes3.dex` 的管理器 `z.e` 把最后两个布尔值放入 v16 和 v17。核对后台任务构造与读取参数的顺序后，二者分别写入 `from_cache` 和 `fallback`。正常返回路径如下。
+
+| 管理器内的路径 | from_cache | fallback | 回调指令的 DEX 文件偏移 |
+| --- | --- | --- | --- |
+| 查缓存返回非空 View | true | false | `0x5a2c9c` |
+| 查缓存返回空，调用 `z.j` 构建 View | false | false | `0x5a2c9c` |
+| 前置条件跳过缓存查询，在当前线程构建 View | false | true | `0x5a2f36` |
+
+另有一条外层同步入口。开关使 `w.d` 调用 `w.f` 时，该分支直接返回构建结果，绕过 `z.e` 的两个回调点。`w.d` 还为调用阶段的异常准备了直接调用系统 inflater 的处理分支。补充上节的上报条件，`wg2.l.c` 对传入的 View 执行非空检查，只有模块对象和预加载条目也都非空才提交后台任务。可用 [APK 校验器](../platforms/bytedance/tomato/python/check_reader_layout_paths.py) 复算关键寄存器、分支和字段。
+
+### 2026-11-30 云手机阅读布局后台预加载的类型转换异常
+
+证据等级为 `Sample verified`。在同一安装上执行两次普通冷启动，两次各有一个新的主进程，主页内容区的直接子视图均对应 d5。Android 报告的耗时分别为 1961 和 1972 ms。每次都在该进程的一个非主线程上匹配到一条异常链。外层布局为 `ani` 第 9 行的 `ReaderViewLayout`，栈中出现后台工作线程 `NovelAsyncLayoutInflater$d.run`。嵌套布局为 `arp` 第 65 行，最内层异常为 `ClassCastException`。栈顶的 `KmpReaderSearchStatusView` 构造函数收到类型为 `com.dragon.read.asyncinflate.z$a` 的上下文，将其转换为 `ReaderActivity` 时失败。
+
+同哈希 APK 的两个默认布局资源在上述行号声明了对应控件。`classes7.dex` 中该控件三参数构造函数在 `0x5e839e` 对上下文执行 `check-cast ReaderActivity`，随后把结果存入控件字段。该错误发生在阅读页布局的预加载过程中。两次都已显示主页，d5 根布局的缓存来源、后来打开阅读页的行为，以及这次失败带来的耗时均待验证。
+
+复测使用本地脚本 `observe_reader_layout_root.py --serial <设备> --cache-log`。两次 PID 范围内的窗口分别包含 5176、5267 行，各有一条启动页和一条主页创建事件。匹配器保留同一进程、同一工作线程、顺序匹配的五行异常摘录。对两组摘录分别验证了删除栈顶、反转顺序、把原因行换到主线程和选择其他 PID 四种反例。私有复测记录 `reader_main_layout_cache_log_20261130_045003_681601.json` 的 SHA-256 为 `9536a5705cb26d949348bfe645b223744e7763adaaeab96a772249f43db9ce62`。另一次启用 5 ms Android 方法采样的冷启动耗时 1857 ms，亦到达 d5，停止后采样文件为 0 字节。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
