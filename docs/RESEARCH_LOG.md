@@ -3607,6 +3607,10 @@ foreach ($name in $names) {
 
 分组使用故障线程第 0 帧的模块路径和模块内相对 PC，同时保留 ABI、信号、信号码及报告提供的 Build ID。缺少 Build ID 时，路径及位置相同无法证明跨构建的代码相同。两份 DropBox 报告内层进程名均为 `<pre-initialized>`，工具在外层进程名匹配且两层 PID 一致时接受此占位名。重复内容（含 gzip 副本）、身份冲突或缺少故障线程第 0 帧均导致整次命令校验失败。
 
+指定 `--frames N` 可比较从 `#00` 开始的连续 N 帧。任一报告在 N 帧前结束、出现帧号跳跃或缺少模块路径，命令会指出输入序号和预期帧号。对上述九份报告，`--frames 10` 可分开两份类链接崩溃，`--frames 11` 可进一步分开线程池记录 09 与 01、02、03。
+
+单独比较 11 月 4 日、5 日的两份 `SuspendVM()` 报告，`--frames 91` 得到一组，`--frames 92` 得到两组。按模块路径和相对 PC 对齐两份故障主线程栈，11 月 4 日共 112 帧，11 月 5 日共 150 帧。两份的 `#00` 至 `#90` 一致，最后一个共同前缀帧是 `ActivityThread.handleBindApplication`。11 月 4 日的 `#91` 为 `ActivityThread$H.handleMessage`，11 月 5 日的 `#91` 为 `art_quick_invoke_stub`，到 `#129` 才回到同一 `handleMessage` 位置。自此到各自栈底的 21 帧逐一相同。11 月 5 日多出的 38 帧中，`#96` 至 `#127` 的模块均标为 `frida-agent-64.so`。两份栈均未提供 Build ID；这些帧能确认当时记录到的调用路径，无法据此认定代理导致了崩溃。
+
 逐份核对上述两份报告的符号栈，两次故障发生时第 0 帧均为 `art::Dbg::SuspendVM()`，第 10 帧为 `XposedBridge.hookMethod`，第 28、34 帧来自雷电的 `JavaPatchEntry`，第 80、86 帧来自 Android 框架内的 `LDJavaHotPatchHelper`，第 90 帧为 `ActivityThread.handleBindApplication`。由此可以把故障场景定位到应用绑定期间，雷电 Java 热补丁正在注册方法钩子，主线程在 ART 的暂停虚拟机函数内收到信号。栈只记录了出错时的调用位置，无法判定造成访问异常的初始原因。
 
 11 月 28 日的独立冷启动可作对照：`startup_extended.log` 第 610、611、623 至 625 行记录同一绑定入口下的补丁初始化抛出 DEX 映射异常，第 1478 行仍记录到该进程主线程的启动页 `onResume`。这一次有 Java 异常后继续运行的证据，11 月 4、5 日的两份报告则记录了致命原生信号；不能单凭绑定入口相同就合并统计。

@@ -1,5 +1,6 @@
 import gzip
 from io import BytesIO
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -76,3 +77,41 @@ class TombstoneTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stdout, "")
                 self.assertIn("UNVERIFIED: input 2:", result.stderr)
+
+    def test_callers_split_groups_at_the_requested_depth(self):
+        samples = [
+            RAW, gzip.compress(RAW.replace(b"(caller)", b"(another_symbol)")),
+            RAW.replace(b"002b", b"002c"), RAW.replace(b"/system/lib64/libother", b"/vendor/lib64/libother"),
+            RAW.replace(b"(caller)", b"(caller) (BuildId: ef12)"),
+        ]
+        with TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / str(i) for i in range(len(samples))]
+            for path, data in zip(paths, samples):
+                path.write_bytes(data)
+            default = group_reports(paths, PROCESS)
+            self.assertEqual(default, group_reports(paths, PROCESS, 1))
+            self.assertEqual(default[0]["inputs"], [1, 2, 3, 4, 5])
+            result = subprocess.run(
+                [sys.executable, "-B", str(Path(__file__).with_name("check_tombstone_groups.py")),
+                 "--process", PROCESS, "--frames", "2", *paths], capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual([g["inputs"] for g in json.loads(result.stdout)], [[1, 2], [3], [4], [5]])
+
+    def test_requires_consecutive_frames_from_the_faulting_thread(self):
+        first_only = RAW.partition(b"    #01")[0]
+        another_thread = (b"--- --- ---\npid: 11, tid: 25, name: worker  >>> sample.reader <<<\n"
+                          b"backtrace:\n    #00 pc 002b /system/lib64/libother.so\n")
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report"
+            for data in (first_only, first_only + another_thread, RAW.replace(b"#01", b"#02"),
+                         RAW.replace(b"#01", b"#00"), RAW.replace(b"/system/lib64/libother.so", b"<unknown>")):
+                with self.subTest(data=data):
+                    path.write_bytes(data)
+                    with self.assertRaisesRegex(ValueError, "input 1: expected a file-backed frame #01"):
+                        group_reports([path], PROCESS, 2)
+
+    def test_nonpositive_depth_is_rejected_before_opening_reports(self):
+        for depth in (0, -1):
+            with self.subTest(depth=depth), self.assertRaisesRegex(ValueError, "frame count must be positive"):
+                group_reports([], PROCESS, depth)
