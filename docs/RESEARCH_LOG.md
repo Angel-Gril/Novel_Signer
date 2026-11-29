@@ -3586,6 +3586,10 @@ foreach ($name in $names) {
 | 04、08 | 主线程，`SEGV_MAPERR` | 栈顶在 `libart.so` 的 `art::ClassLinker::LinkVirtualMethods`。两份从第 0 帧到第 8 帧一致，第 9 帧开始分开。04 的栈记录了 `ActivityThread.handleBindApplication`；08 保存的 256 帧没有该方法，无法由此确定它的生命周期阶段。 |
 | 00、01、02、03、09 | 非主线程，`SI_KERNEL` | 五份在 `boot.oat` 内命中同一栈顶位置，符号显示 `java.lang.System.currentTimeMillis [DEDUPED]`。从第 1 帧开始出现差异，五份已记录的调用链共有三种。共享的编译代码符号不足以单独归因于读取时间的逻辑。 |
 
+进一步核对这五份转储的故障线程。01、02、03、09 的第 1 帧都是 `AbstractQueuedSynchronizer$ConditionObject.awaitNanos`，后续依次可见 `ScheduledThreadPoolExecutor$DelayedWorkQueue.poll` 和 `ThreadPoolExecutor.getTask`。01、02、03 的 15 帧按模块路径和相对 PC 全部相同；09 的前 10 帧与 01 相同。00 走的是另一条调用链：第 1 帧是 ART 静态调用桩，第 7 帧才到 reader 的 `classes3.dex` 方法 `al2.g.d`。
+
+对两条调用链分别核对字节码。雷电 0 号实例配置引用的只读系统盘中，`/system/framework/boot.vdex` 的 SHA-256 为 `f3da88440601be479652d9923890e5c0ba7fdf5c4c81df1c2f0d718355877f2b`。用 dexlib2 2.5.2 解码其中的 CompactDex，`ConditionObject.awaitNanos(J)J` 有 3 条调用 `System.nanoTime()` 的指令，未见调用 `System.currentTimeMillis()`；Android 9 对应源码用单调时钟计算等待期限及剩余时间。在前述哈希已核对的 72532 版 APK 中，`classes3.dex` 的 `al2.g.d()V` 有 2 条调用 `System.currentTimeMillis()` 的指令。因此，这五次崩溃的共同点是编译代码位置；四次发生在线程池取任务的限时等待路径，一次经过应用方法。静态调用点数量不能确定崩溃发生时走到了其中哪一次，也未解释致命信号的起因。[Android 9 参考实现](https://android.googlesource.com/platform/libcore/+/android-9.0.0_r1/ojluni/src/main/java/java/util/concurrent/locks/AbstractQueuedSynchronizer.java)
+
 这五份完整转储还各自保留了一段主线程栈。按 Android 的线程段分隔符拆分，在后续线程段中要求进程名为 `com.dragon.read`、PID 与故障进程一致、TID 等于 PID，每份都恰好匹配一段。取该段的 `backtrace` 得到下表。线程栈反映采集该线程时的状态，无法给出操作持续时间。
 
 | 转储编号 | 采集时主线程的位置 |
