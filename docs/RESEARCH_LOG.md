@@ -3708,6 +3708,17 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 原始 `system_events.log`、`memory.jsonl` 和 `zip_comparison.json` 的 SHA-256 依次为 `c0a06d546b92807a7a70be1b88c0be2d72f001af2ac1a317fd3856b6762c1b81`、`65149cbe10b2524c7d38dbc16609fdc78d2e695ea77a2087e4b1ec566a80aed2`、`3d373170e4f17124cff80a7cfdbdf4b9da2d9fdfa6a546a3421b3d93892c2317`。
 
+在同一台云手机上重新核对安装包 SHA-256，保持应用数据，连续执行三组冷启动和返回前台。每次冷启动前执行 `am force-stop`，确认 ActivityManager 已无该应用主进程记录，再从同一桌面入口启动。每次返回前台前按 Home 并核对桌面已恢复，重新打开后核对主进程 PID 与本组冷启动相同。六次结束时处于前台的均为 `MainFragmentActivity`。下表取 `am start -W` 返回的 `TotalTime`。
+
+| 组别 | 冷启动（COLD） | 返回已有任务（HOT） |
+| --- | ---: | ---: |
+| 1 | 1671 ms | 440 ms |
+| 2 | 1967 ms | 173 ms |
+| 3 | 1784 ms | 159 ms |
+| 中位数 | 1784 ms | 173 ms |
+
+系统日志中恰有三条 reader 主进程启动记录，PID 各不相同，三条主页 `wm_activity_launch_time` 与表中冷启动耗时逐项一致。三次 HOT 的 `am start -W` 均报告将已有任务带到前台。此前独立测得的 1805 ms 落在本次冷启动范围内。表格仅取连续完成配对的三组；两次早期试采仅取得冷启动结果（2050、1909 ms），在校验 PID 时中断。后续按 ActivityManager 登记的主进程配对。采集目录为 `cloudphone_launch_pairs_20261129_210724`，原始 `observations.jsonl` 和 `system_events.log` 的 SHA-256 分别为 `713ef448f417fcf059d3d3963db54d8c5306e4d7df924a2cb27fa5e938956e88` 和 `1d25803b12a09b5687115de441aa8af0b3a0d32b2a3e4137ee349e727d856d42`。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
