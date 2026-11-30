@@ -4206,6 +4206,14 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 本地采集目录为 `reader_profile_update_20261201_015554`。跨资料记录 `cross_profile.json`、单用户记录 `single_user.json` 的 SHA-256 分别为 `e66573f70aa0f96eca1fdf0071bc2ac43de5c679baa47c402dcc6ec0bb07969d`、`007ef9c2f17919b004203f0236e36db0a498e5431585a384bed4e9967fd75903`。现有脚本增加了 `--work-profile` 参数用于复算。[设备对照脚本](../platforms/bytedance/tomato/python/check_android_update_control.py)
 
+### 2026-12-01 工作资料第 2 章正文与官网画面的文字比对
+
+`Sample verified`。主机 Edge 打开章节编号 `7400646995532055065` 的官网公开页，收到 HTTP 200，标题为《凡人修仙之问道长生》第 2 章《三娃子之死》。截取网页实际渲染的开头四段，与工作资料首次打开该章及 36.445 秒后复查的两张既有截图比对。主用户同章版本提示截图作为负对照。四张原图均已复核 SHA-256。网页截图为 1728 × 1500，取区域 `(260,0,1480,275)`。三张手机截图均为 1080 × 2340，取相同的正文区域 `(50,320,1030,2080)`，边界按左、上、右、下记录，均排除章名。
+
+Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作资料截图各识别出 103 个汉字，顺序均与官网前 103 个逐字一致。第四段末字“亏”及句号在手机画面中单独成行，裁图可直接读出“亏。”，整块和单行 OCR 均漏掉这一行。主用户错误画面与官网片段共有的最长连续汉字序列为 1 个字。上述计数只比较汉字，未计标点和空白。PowerShell 另行核对了完整前缀及负对照。此记录验证了工作资料画面中的正文内容，覆盖范围为截图可见的开头四段。[官网章节](https://fanqienovel.com/reader/7400646995532055065)
+
+本地采集目录为 `reader_chapter_text_20261201_022830`。官网渲染截图 `official_chapter.png` 的 SHA-256 为 `d020c2c6b1ab053fe01f91fd9eee34389d2e5c010d3bd314d83b864404863ed7`；四张图的来源与裁剪摘要清单 `image_inputs.json` 为 `ec73a5edf88d0a22226878b41d426d5b9eff7b76b2efa843ea0f2208ea382a8c`，OCR 比对结果 `comparison.json` 为 `29a690ffab1cf65c3b512b4f1a427f30c6513622f0d39c981f4e21be50373078`。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
