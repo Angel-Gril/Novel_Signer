@@ -4190,6 +4190,14 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 采集目录沿用 `reader_fresh_profile_20261130_235532`。工作资料的正文截图 `verified_chapter_two.png` 与主用户提示截图 `owner_chapter_two.png` 的 SHA-256 分别为 `4fcc91c5a55b90e60340a20cd7d5f8c7d21c0189a897c7536c7092c3fb950532` 和 `cb7cb6e0e7c60d555e7011704e84a321946871125fe501e8ea87ec5ed078efeb`。
 
+### 2026-12-01 主用户从搜索结果进入第 2 章及体验模式核对
+
+`Sample verified`。恢复云手机 ADB 后，核对当前 Android 用户为主用户，现装 APK 的 SHA-256 与上节一致。此次书城首页曾显示“网络出错，请点击重试”，随后通过“我的”页进入应用的 `SearchActivity`，从历史搜索词提交“叩问仙缘”。核实结果作者为乌头附子，点入后在书封确认完整书名《叩问仙缘（凡人修仙，炼气长生）》和“左滑开始阅读”。从书封目录直接点选“第2章 三娃子之死”。主进程在点击后 163 ms 记录索引 1 和编号 `7400646995532055065`，阅读页的 `id/d8u` 显示“当前版本不安全，请到正规应用市场下载”。工作资料经搜索结果、书封、目录进入同一章时曾显示正文。至此，主用户从阅读历史和搜索结果进入均复现了提示。
+
+随后只读查看主用户隐私政策第 1.2.6 节，屏幕上的“简单体验模式”开关对应 `android.widget.ToggleButton`，节点为 `checkable=true`、`checked=false`。此前成功显示正文的工作资料已主动开启该模式。两组的应用数据、UID 和验证经历也不同，尚未单独验证模式的作用。本次采集目录为 `reader_owner_search_20261201_control`。章节截图 `chapter_two.png`、模式截图 `owner_mode_verified.png` 的 SHA-256 分别为 `166b53ce56bfe0603e07051e730966c44cfab21b058c628da92a505c5b97f3b5`、`581b8fb7ac10852a0deed6677efd59f62629fee3245e80eefa4999fdda018b36`。
+
+另对上节 `reader_fresh_profile_20261130_235532` 的两份原始日志按同一窗口复算。取目录点击开始后前 2000 ms，仅计入阅读页主进程。显示正文的工作资料有 171 条记录，其中 `textlayout` 在点击后 165、268、295、400 ms 写出四条解析耗时。读取图片缓存选项时共记下 29 条空指针异常。显示版本提示的主用户有 31 条记录，这两类各为零。图片缓存异常可与正文显示同时出现。日志没有将这些排版事件关联到具体网络响应。Python 校验器同时核对对应截图哈希、阅读进程及日志对时间窗两端的覆盖。两组记录数和两类事件数已用 PowerShell 独立复算。[离线比对脚本](../platforms/bytedance/tomato/python/compare_reader_chapter_logs.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
