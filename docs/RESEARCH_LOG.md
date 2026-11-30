@@ -4097,6 +4097,14 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 本地采集目录为 `reader_same_chapter_20261130_cloud`。目录页 `contents.json` 摘要为 `cd8a95c6a8fc062049db7e98cef4056f87c1c09d64fc95e807011b9b651c0c5b`，选章后 `chapter_selected.json` 与复查 `chapter_recheck.json` 摘要分别为 `9756be35f3031b809e6e7bad55c18958b0fbb32b16d955f8acf30e07a50641aa` 和 `63dbc1cca4f20340b13c15d1ea928d9e5bafce44c4ee60d709eba905eb5c4e3f`。此前同章的官方签名包显示了正文，仅重签对照包显示版本提示。本次为第三个样本的独立运行，测试日期和安装状态不同，未采集章节请求的响应码。[10 月同章对照](../platforms/bytedance/tomato/evidence/vm9_package_identity_control_20261031.json)
 
+### 2026-11-30 同一云手机的官网章节可读性对照
+
+证据等级为 `Sample verified`。从上节阅读页的分享面板复制作品链接，跟随分享页取得公开作品编号 `7400615416709532697`。官网作品标题为《凡人修仙之问道长生》，与客户端介绍页显示的《叩问仙缘（凡人修仙，炼气长生）》不同。按分享链接中的编号核对，官网目录中“第1章 仙缘令”对应章节编号 `7400615469490635289`。“第150章 又见仙缘令”为另一个链接。主机从公开作品页和章节页均收到 HTTP 200，章节页标题同时包含官网书名和“第1章 仙缘令”。[官网目录](https://fanqienovel.com/page/7400615416709532697) · [官网章节页](https://fanqienovel.com/reader/7400615469490635289)
+
+用同一台云手机的 Via 浏览器打开上述公开章节链接。屏幕上可见章名和多段正文，开头与 10 月 31 日官方签名包的同章截图一致。随后切回番茄，Android 报告 HOT，前台为 `ReaderActivity`，与上节选章时主进程 PID 和 APK 哈希相同。再次通过界面节点读到“当前版本不安全，请到正规应用市场下载”。两次观察表明，该章在此次复测时仍可通过官网阅读；客户端提示的触发条件和章节接口的响应码仍未知。
+
+本地证据目录为 `reader_web_chapter_20261130_202453_881`。官网阅读画面 `browser.png` 的 SHA-256 为 `90273e2e2e5c0fdef39a6f5d6d2b3d89f5bd0ed8cc2d946fe1f69c98701795a5`。切回客户端的画面 `app_return.png` 与节点记录 `app_return.json` 的 SHA-256 分别为 `8298cb7a4d763b3b5698f69b900106915ed5e525ecc831bd5f0e4ca0f34052e4` 和 `9bfd5cf14c1a08061981d24c988df50a5d6941268ba926f18819b52de4775520`。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
