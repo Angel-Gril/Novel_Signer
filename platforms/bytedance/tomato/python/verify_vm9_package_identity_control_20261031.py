@@ -8,6 +8,7 @@ import json
 import re
 import struct
 from pathlib import Path
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
@@ -125,10 +126,26 @@ def verify_apks(original: Path, resigned: Path, record: dict) -> None:
         assert data[0x6818A8:0x6818AC].hex() == "13004000"  # const/16 v0, 64
 
 
+def verify_visuals(directory: Path, record: dict) -> None:
+    observations = record["local_visual_observations"]
+    if set(observations) != {"official_bookstore", "resigned_bookstore", "resigned_reader", "restored_official_reader"}:
+        raise ValueError("missing or unexpected capture")
+    for role, capture in observations.items():
+        for kind in ("screen", "ui_xml"):
+            name = capture[f"local_{kind}_basename"]
+            if Path(name).name != name or digest(directory / name) != capture[f"{kind}_sha256"]:
+                raise ValueError(f"{role}: {kind} file does not match the recorded digest")
+        nodes = ElementTree.parse(directory / capture["local_ui_xml_basename"]).iter("node")
+        texts = [node.get("text") for node in nodes if node.get("package") == "com.dragon.read"]
+        if not texts or texts.count(record["behavior_control"]["resigned_reader_warning"]) != int(role == "resigned_reader"):
+            raise ValueError(f"{role}: unexpected reader UI or warning count")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--original-apk", type=Path)
     parser.add_argument("--resigned-apk", type=Path)
+    parser.add_argument("--visual-dir", type=Path, help="Check the original screenshots and UI XML against the report")
     args = parser.parse_args()
     if (args.original_apk is None) != (args.resigned_apk is None):
         parser.error("provide both APK paths together")
@@ -150,6 +167,9 @@ def main() -> int:
         raise AssertionError(f"invalid evidence accepted: {case}")
     if args.original_apk is not None:
         verify_apks(args.original_apk, args.resigned_apk, record)
+    if args.visual_dir is not None:
+        verify_visuals(args.visual_dir, record)
+        result["visual_files_rechecked"] = 8
     result["apk_archives_rechecked"] = args.original_apk is not None
     result["negative_controls"] = 3
     print(json.dumps(result))
