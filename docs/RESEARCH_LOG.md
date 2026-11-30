@@ -4067,6 +4067,14 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 官网包与旧版归档的当前签名证书 SHA-256 均为 `1a5a89132e82ed5b9b2aa05cbf138b6a00096326cf90a1c17480aa0af1f0a163`，云手机留样为 `dad61dc4e25b467f7e723d36887f1dd740fa5c3d6ad1a70115ba54794d8df248`。再次在云手机上按 `pm path com.dragon.read` 定位安装文件，设备侧计算的 SHA-256 与表中的留样一致。该次比对给旧版归档的签名身份提供了独立来源。云手机留样与归档的代码也存在前文记录的差异，在线阅读页版本提示的触发原因仍待运行对照。
 
+### 2026-11-30 同版本归档包与云手机包的布局预加载代码对照
+
+证据等级为 `Static only`。上节两个 7.2.5.32 样本的签名证书和 `classes3.dex` 均不同。本次按整包 SHA-256 锁定这两个文件，从各自的 `classes3.dex` 枚举类定义。两份均含 `com.dragon.read.asyncinflate` 包下的 45 个类，另选取设备上承载版本提示文字的 `com.dragon.read.base.basescale.ScaleTextView`。用 baksmali 2.5.2 单线程反汇编，关闭调试信息和自动生成的访问器注释，采用顺序标签，核对两侧完整的类名清单与输出文件。46 对类的反汇编文本逐字节相同，包括异步加载线程、管理器和异常栈中的上下文类。
+
+从两份 APK 分别解压 `classes7.dex`（定义 `KmpReaderSearchStatusView`）、`classes9.dex`（定义 `ReaderViewLayout`）、`resources.arsc`、`res/g/ani.xml` 和 `res/g/arp.xml`，五对条目分别逐项计算 SHA-256，结果一致。因此上节所见的上下文类型转换、相关布局和这些预加载类的实现，在本次比较范围内都未见差异。运行时传入的上下文、在线内容和版本提示的触发原因仍需另外验证。
+
+复核命令为 `python check_reader_preload_pair.py <归档APK> <云手机留样APK> --baksmali-classpath <类路径>`，类路径需包含 baksmali、dexlib2、util 2.5.2 及兼容依赖，本次使用 Guava 31.1-jre 和 JCommander 1.64。校验器要求指定清单中的五对条目相同，并以 `classes3.dex` 整体不同作对照。传入官网下载的 7.4.7.32 代替归档包时，整包哈希校验拒绝。采集时 ADB 仅列出既有云手机，Windows 可用物理内存约 747 MiB，本轮未启动本地模拟器或替换设备上的安装包。[离线校验器](../platforms/bytedance/tomato/python/check_reader_preload_pair.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
