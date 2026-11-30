@@ -4174,6 +4174,14 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 第二章可以在没有先显示第一章错误的新阅读进程中重现提示，旧进程中的控件实例无法跨这次重启保留。本次保留了应用本地数据，采集没有取得章节接口响应，因此仍无法区分持久化错误状态和新的业务错误。采集目录为 `reader_view_lifetime_20261130_233427`。已核对 6 张页面截图和 4 张目录截图的摘要。连续实时日志 `session.log` 的 SHA-256 为 `2fdcb1455d1ffeb993cebd8ad42509e08767269429ea1e08b5448dac2b6391bb`，书封记录 `cold_open.json` 与直接选第 2 章后的 `cold_second.json` 摘要分别为 `89da6d5a45977054757598ccef1f0f777af0eacd54dd01c45adba40dca2a99b1` 和 `a2aea6c1d98e6da794179f17e667cbd3561b2152be39c2d6bfac473ec0617215`。
 
+### 2026-12-01 新工作资料首次搜索时进入点字验证
+
+`Sample verified`。在同一云手机上新建 Android 工作资料，使用 `install-existing` 启用主用户现装的 7.2.5.32。两边的 APK SHA-256 均为 `2aebb1e98f96f8f4f66e136c435a6b93b6576d849f836d3d6e2028e44cacb36b`，应用 UID 和 Android 报告的 `ceDataInode` 各不相同。工作资料首次打开应用时显示欢迎页。开启简单体验模式后，书城出现“开启完整模式获得更丰富内容”和书名搜索框。在搜索框输入“叩问仙缘”后，应用进入点字验证页。新资料使用的模式也应计入和主用户比较时的实验条件。
+
+已核对欢迎页、模式选择、书城、搜索框和验证页五张截图的哈希。实时日志在搜索之前结束。从 Android `events` 缓冲区按工作资料的应用 UID 回读到本轮 `SearchActivity` 和 `BdTuringVerifyActivity` 的创建与恢复事件各一条。采集截至验证页，第 2 章尚未打开，独立应用数据下能否重现版本提示仍待验证。
+
+本地采集目录为 `reader_fresh_profile_20261130_235532`。`search_lifecycle_events.json` 的 SHA-256 为 `35b4cd9e5daf74634416b47f825b8d24ee3144ab006ecb72a09590da72259cf2`，`search_endpoint.png` 的 SHA-256 为 `d83b5661f8e401de3accb96e9397e4a3f65ee44df963c56e1df74e79bc466932`。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
