@@ -1,4 +1,4 @@
-"""Measure UID traffic around an optional screen tap using Android 13 netstats."""
+"""Measure UID traffic around a tap, Back key, or idle window using Android 13 netstats."""
 
 import argparse
 import json
@@ -41,12 +41,18 @@ def parse_snapshot(text):
     return {"poll_ms": times, "buckets": buckets}
 
 
-def measure(uid, seconds, tap=None):
+def measure(uid, seconds, tap=None, *, back=False):
     if type(uid) is not int or uid <= 0 or type(seconds) is not int or not 1 <= seconds <= 60:
         raise ValueError("expected a positive Android UID and a window of 1 to 60 seconds")
     if tap is not None and (len(tap) != 2 or any(type(n) is not int or n < 0 for n in tap)):
         raise ValueError("expected two nonnegative screen coordinates")
-    action = "true" if tap is None else f"input tap {tap[0]} {tap[1]}"
+    if type(back) is not bool or (back and tap is not None):
+        raise ValueError("select only one screen action")
+    action = "true"
+    if back:
+        action = "input keyevent KEYCODE_BACK"
+    elif tap is not None:
+        action = f"input tap {tap[0]} {tap[1]}"
     script = f"""set -e
 snapshot() {{
     date +%s.%3N
@@ -83,7 +89,7 @@ snapshot
             if value < prior[i]:
                 raise ValueError("UID counter decreased")
             totals[i] += value - prior[i]
-    return {"uid": uid, "seconds": seconds, "tap": tap, "before": before, "after": after,
+    return {"uid": uid, "seconds": seconds, "tap": tap, "back": back, "before": before, "after": after,
             "action_ms": action_ms, "delta": dict(zip(FIELDS, totals))}
 
 
@@ -91,6 +97,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("uid", type=int)
     parser.add_argument("--seconds", type=int, default=6)
-    parser.add_argument("--tap", type=int, nargs=2, metavar=("X", "Y"))
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--tap", type=int, nargs=2, metavar=("X", "Y"))
+    actions.add_argument("--back", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(measure(args.uid, args.seconds, args.tap)))
+    print(json.dumps(measure(args.uid, args.seconds, args.tap, back=args.back)))
