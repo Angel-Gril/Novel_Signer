@@ -4137,6 +4137,21 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 本地目录为 `reader_cold_chapter_20261130_214952`。第一轮的 `swipe.json` 摘要为 `a78e518f44e7e1601ce2fefb7d50bfedc7e4e2be894c668b65ce624ebd620f22`。第二轮的 `live_215729/report.json` 与实时日志 `live.log` 摘要分别为 `3234a9c5e82b3d8d49a0362cfc70d7a1106cb1843f993d53afe58b8f66ffaca1` 和 `b6ff7977b053be5dec9a709825576c939a041ac5f73f8622e4de57362f438b88`。两轮时间各自相对本轮左滑命令计算。
 
+### 2026-11-30 用阅读页插图区分业务码 110 和下架分支
+
+`Static only`。在云手机 7.2.5.32 的 `classes9.dex` 中，阅读页 `by4.m.d1(View, Throwable)` 同时选择错误文案和插图。`110` 分支读取固定版本提示，并且是本方法中唯一将插图名设为 `empty` 的分支。`101004` 分支采用异常的 `getError()` 文本，并使用 `book_removed`。审核分支使用 `chapter_under_review`，通用路径保留初始值 `network_unavailable`。`CommonErrorView` 分别接收选定的文字和图名。因此，即使 `101004` 携带了相同文字，两条分支在这个方法里仍会选择不同插图。
+
+`Sample verified`。云手机现装包的 SHA-256 与本地比对 APK 一致。阅读页的 `id/d8l` 图片位于 `[361,780][718,1137]`，其下方 `id/d8u` 显示版本提示。分别从 APK 内四套插图的 `images/img_1.png` 读取背景图层，在上节冷启动首次显示提示的截图上分别拟合平移与等比缩放。拟合使用间隔 21 像素的网格，复核使用错开的 7 像素网格，在半径 145 像素内比较 1347 个点。下表给出 0 至 255 色值的逐通道平均绝对误差，完全匹配为 0。加载帧用于负对照。复核帧和首次提示帧使用相同坐标与变换，均来自这台设备。
+
+| 候选插图 | 前一张加载帧 | 首次提示帧 | 本次前台复核帧 |
+| --- | ---: | ---: | ---: |
+| `empty` | 63.285 | 3.703 | 3.703 |
+| `book_removed` | 90.891 | 53.463 | 53.463 |
+| `chapter_under_review` | 52.605 | 69.424 | 69.424 |
+| `network_unavailable` | 30.510 | 54.554 | 54.554 |
+
+现场截图 `reader_error_art_20261130_221642.png` 的 SHA-256 为 `bbda265b6912588762309ba1b65ba94eb3dbb4e92c1dcf0ea278c2e51a342056`。按已核对的阅读页方法，此次屏幕上的插图和文字组合支持客户端走了 `110` 分支。现装包标志不含 `DEBUGGABLE`，`run-as` 也返回 `package not debuggable`。本次未直接观测异常数值，页面比对无法确定该次章节响应或服务端拒绝原因。用 `python compare_reader_error_art.py <APK> <截图>` 可复算表中数值，固定坐标适用于此次 1080 × 2340 阅读页布局。[离线比对脚本](../platforms/bytedance/tomato/python/compare_reader_error_art.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
