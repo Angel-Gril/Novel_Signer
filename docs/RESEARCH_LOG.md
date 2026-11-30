@@ -4105,6 +4105,12 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 本地证据目录为 `reader_web_chapter_20261130_202453_881`。官网阅读画面 `browser.png` 的 SHA-256 为 `90273e2e2e5c0fdef39a6f5d6d2b3d89f5bd0ed8cc2d946fe1f69c98701795a5`。切回客户端的画面 `app_return.png` 与节点记录 `app_return.json` 的 SHA-256 分别为 `8298cb7a4d763b3b5698f69b900106915ed5e525ecc831bd5f0e4ca0f34052e4` 和 `9bfd5cf14c1a08061981d24c988df50a5d6941268ba926f18819b52de4775520`。
 
+### 2026-11-30 Android 13 覆盖更新的签名兼容性
+
+证据等级为 `Sample verified`。同一云手机报告 API 33。Android Build Tools 35.0.0 的 `apksigner verify --min-sdk-version 33 --max-sdk-version 33 --verbose --print-certs` 对三份 reader 样本的 v3 验证均通过，每份只有一个当前签名者。用 `apksigner lineage --in <APK> --print-certs` 读取轮换记录，官方归档 7.2.5.32 和官网下载的 7.4.7.32 具有相同的两代证书。旧证书 SHA-256 以 `c6bbd352` 开头，当前证书以 `1a5a8913` 开头，两项的 `installed data` 均为 true，`rollback` 均为 false。云手机 7.2.5.32 的当前证书以 `dad61dc4` 开头，工具报告其 APK 没有有效轮换链。根据 Android 13 的常规替换安装检查，官方旧版满足更新到官方新版的签名条件；云手机现装样本与官网新版不满足该条件。此判断只涉及覆盖更新的签名兼容性。[Android 13 包管理器源码](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java)
+
+在同一台设备使用独立包名的测试应用验证包管理器行为。先安装版本 1，在应用私有目录创建标记文件。异签的版本 2 执行 `adb install -r` 时返回 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，随后读到的安装版本仍为 1，标记文件存在。同签名的版本 2 覆盖成功，安装版本升至 2，标记文件仍存在。测试包已移除，番茄安装文件在实验前后均为前述云手机留样哈希。真实番茄包只做了只读核验，本次未直接尝试替换安装，也没有测量应用内版本提示的触发逻辑。[设备对照脚本](../platforms/bytedance/tomato/python/check_android_update_control.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
