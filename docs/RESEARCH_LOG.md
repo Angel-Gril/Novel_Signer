@@ -4089,6 +4089,14 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 本轮重新计算书城与阅读页的四份 PNG、四份 XML 以及两份 APK 的哈希，均匹配历史记录。两份 APK 排除目录、JAR 签名清单及签名文件后，剩余的 21,768 个 ZIP 文件路径和解压内容逐项一致。两次全新安装的时间和设备注册状态可能不同；当时未采得重签对照包对应的 HTTP 或业务错误码。这组观测能确认同章的显示差异，仍不足以将触发条件唯一归到证书。可用 `--visual-dir <原始截图与XML目录>` 复核图像和界面记录。[校验器](../platforms/bytedance/tomato/python/verify_vm9_package_identity_control_20261031.py)
 
+### 2026-11-30 在现有云手机上复测 10 月对照的同一章节
+
+证据等级为 `Sample verified`。云手机安装的 7.2.5.32 整包 SHA-256 为 `2aebb1e98f96f8f4f66e136c435a6b93b6576d849f836d3d6e2028e44cacb36b`。从桌面入口冷启动到书城耗时 1932 ms。在应用搜索框输入“叩问仙缘”，搜索结果有同名开头的其他作品，按书籍介绍页的完整标题“叩问仙缘（凡人修仙，炼气长生）”核实目标。与 10 月记录相比，主标题和括号内别名的顺序对调。首次从介绍页左滑后，阅读页显示“当前版本不安全，请到正规应用市场下载”。
+
+打开阅读菜单和目录，目录同时显示完整书名和“第1章 仙缘令”。点选该章节行后目录关闭，页面仍显示同一提示，正文未显示。两次选章后采集的完成时间相隔约 9.6 秒。两次及首次左滑后的三个全屏 PNG 的 SHA-256 均为 `bbda265b6912588762309ba1b65ba94eb3dbb4e92c1dcf0ea278c2e51a342056`，三次读取的提示文字均来自 `com.dragon.read:id/d8u`。七个阶段的包哈希和主进程 PID 保持一致。
+
+本地采集目录为 `reader_same_chapter_20261130_cloud`。目录页 `contents.json` 摘要为 `cd8a95c6a8fc062049db7e98cef4056f87c1c09d64fc95e807011b9b651c0c5b`，选章后 `chapter_selected.json` 与复查 `chapter_recheck.json` 摘要分别为 `9756be35f3031b809e6e7bad55c18958b0fbb32b16d955f8acf30e07a50641aa` 和 `63dbc1cca4f20340b13c15d1ea928d9e5bafce44c4ee60d709eba905eb5c4e3f`。此前同章的官方签名包显示了正文，仅重签对照包显示版本提示。本次为第三个样本的独立运行，测试日期和安装状态不同，未采集章节请求的响应码。[10 月同章对照](../platforms/bytedance/tomato/evidence/vm9_package_identity_control_20261031.json)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
