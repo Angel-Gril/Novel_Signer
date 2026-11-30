@@ -4119,6 +4119,14 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 11 月 17 日，同一云手机 APK 的独立运行在阅读 JSON 输入、解码和消费三个阶段均记录到 `code=110`。原始采集的 SHA-256 与报告一致，为 `e5cf1e0b77b17f99ab595d6cab8d522d4faa19a00000adae6c4e8f83246fac0c`。该记录确认业务码到达客户端消费端，其服务端来源仍待验证。另一次 10 月 31 日运行在不同的插桩 APK（SHA-256 以 `305166cd` 开头）上记录到 HTTP `200`、业务码 `110` 和 `ILLEGAL_ACCESS`。这次运行与仅重签的同章对照属于不同实验。[11 月 17 日客户端记录](../platforms/bytedance/tomato/evidence/vm9_reader_json_provenance_20261117.json) · [10 月 31 日插桩样本记录](../platforms/bytedance/tomato/evidence/vm9_networkparams_runtime_20261031.json)
 
+### 2026-11-30 重选《仙缘令》时的应用日志与静置对照
+
+证据等级为 `Sample verified`。在上述云手机现装样本的 `ReaderActivity` 中，版本提示在打开目录前已可见。核对目录的完整书名后点选“第1章 仙缘令”。以设备时钟记录点选前至复查结束的 18.729 秒，按应用 UID 读取 `main`、`system` 和 `crash` 缓冲区，共得到 17 条记录，全部来自同一主进程。从窗口起点算起，第 3.045 秒推荐模块 `ReRankManager` 记录 `chapterIndex=0`、`pageIndex=-1` 和章节编号 `7400615469490635289`，与该章官网编号一致。3 毫秒后，该模块记录排序失败，原因为 `merge or item list is null or empty`。其中 12 条 E 级记录来自两个图片缓存选项读取布尔空值，`isEnableBigImgCache` 和 `isSplitMemCache` 各 6 条。点选后的目录已收起，阅读页仍显示原提示。这段日志没有章节响应状态、业务码 `110` 或 `ILLEGAL_ACCESS`，也没有证据说明本次重选发起了新的章节请求。
+
+随后保留同一前台页面和主进程，静置 31.270 秒，期间按相同方式读取界面并截图。该应用在相同缓冲区和筛选条件下有 0 条记录。按 `id/d8u` 的屏幕坐标 `[207,1186][873,1238]` 裁出提示区域，重选后、静置时和此前同章 `chapter_selected.png` 三张截图的 RGB 像素摘要均为 `bb0f51cdb5eff743a81a4cafb5fe9152b0fc6775f1b9762b645b50caa1e2b281`。排序失败和缓存异常出现在已有提示的重选过程中，提示首次出现的原因仍待确认。
+
+本地采集目录为 `reader_chapter_log_20261130_214231`。选章与静置记录 `window.json`、`idle.json` 的 SHA-256 分别为 `e32718f8f50d306beb24bdcd8cc050d7ec9c52b451df521ebd36033867aeaf8d`、`b5573bf37e8388473384a38f4357d7a20888538e0e0fd5fe6343f1db3f2745ac`，已核对其中引用的两份日志与三张截图的文件摘要。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
