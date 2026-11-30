@@ -4053,6 +4053,20 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 私有采集命令为 `observe_reader_open.py <书名> --log-windows --hold-cover`。两份正式复测记录为 `reader_open_20261130_161150_805213.json` 和 `reader_open_20261130_161407_377270.json`，SHA-256 分别为 `57289670d2dd0b568f682458c3e369bc2dcf391b487c7f06fb75416974e9b2d3` 和 `bd8ba4483a1b3e32639954b79cafc9e87ad83bd4f500bd1e3893b2f9b7badd60`。两份较早的对照记录摘要依次为 `d105cd4a80318e436c75f0c3eb3fb5068280fac4622f19f014d89bedcda70692`（解析异常早于左滑）和 `e49cd2ad9cf001dfcc77c402706df052310395821bf95d0dcf90f0e961ee926e`（滑动窗未匹配到解析异常）。[离线校验器](../platforms/bytedance/tomato/python/check_reader_warning_observation.py) 复核正式采集中的进程、两次介绍页状态、提示文字、控件尺寸与窗口边界。已验证两份正例以及修改 PID、页面状态、尺寸、标识或时间的 8 个反例。
 
+### 2026-11-30 官网 Android 下载与云手机、归档样本的签名证书比对
+
+证据等级为 `Sample verified`。番茄小说网首页引用的 `Home.608a201c.js` 中，下载弹窗的二维码为 512 × 512 PNG。解码结果为 `https://ugurl.cn/Vnm7`。以 Android 浏览器标识请求该链接，经两次 HTTPS 跳转取得 `application/vnd.android.package-archive` 文件，最终主机为 `lf9-apk.ugapk.cn`。脚本和二维码 PNG 的 SHA-256 分别为 `e19fe4b0ede8c51be21fea13987425b4d69a4a5d2aa11a3ba01703f0dea0e2f4` 与 `4f27c69e13cf8f6d0da01e83c0de9e04fe400e4232fba8a254161941556a3311`。短链目标可能随版本更新。来源见[官网首页](https://fanqienovel.com/)和[该次首页脚本](https://lf-fe.fqnovelstatic.com/obj/novel-fanqie-fe/toutiao/muye/Home.608a201c.js)。
+
+使用 Android Build Tools 35.0.0 的 `aapt2 dump badging <APK>` 与 `apksigner verify --verbose --print-certs <APK>` 逐一核对。三份包名均为 `com.dragon.read`，各有一个当前签名者，v1、v2、v3 验证均通过。
+
+| 样本 | versionName / versionCode | 文件字节数 | APK SHA-256 |
+| --- | --- | ---: | --- |
+| 官网下载 | 7.4.7.32 / 74732 | 150523119 | `0bba13c03366d0406c10d1062ae36eb64781049d072a691501720e811a2dfa1f` |
+| 旧版归档 | 7.2.5.32 / 72532 | 135258081 | `95889d1a1ad0b11ed2451eedf0389516e1382640182026e82eb515e04fbc04fd` |
+| 云手机留样 | 7.2.5.32 / 72532 | 186613854 | `2aebb1e98f96f8f4f66e136c435a6b93b6576d849f836d3d6e2028e44cacb36b` |
+
+官网包与旧版归档的当前签名证书 SHA-256 均为 `1a5a89132e82ed5b9b2aa05cbf138b6a00096326cf90a1c17480aa0af1f0a163`，云手机留样为 `dad61dc4e25b467f7e723d36887f1dd740fa5c3d6ad1a70115ba54794d8df248`。再次在云手机上按 `pm path com.dragon.read` 定位安装文件，设备侧计算的 SHA-256 与表中的留样一致。该次比对给旧版归档的签名身份提供了独立来源。云手机留样与归档的代码也存在前文记录的差异，在线阅读页版本提示的触发原因仍待运行对照。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
