@@ -4111,6 +4111,14 @@ python check_logcat_event_sequence.py startup_extended.log --process com.dragon.
 
 在同一台设备使用独立包名的测试应用验证包管理器行为。先安装版本 1，在应用私有目录创建标记文件。异签的版本 2 执行 `adb install -r` 时返回 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，随后读到的安装版本仍为 1，标记文件存在。同签名的版本 2 覆盖成功，安装版本升至 2，标记文件仍存在。测试包已移除，番茄安装文件在实验前后均为前述云手机留样哈希。真实番茄包只做了只读核验，本次未直接尝试替换安装，也没有测量应用内版本提示的触发逻辑。[设备对照脚本](../platforms/bytedance/tomato/python/check_android_update_control.py)
 
+### 2026-11-30 阅读页如何显示业务码 110 的版本提示
+
+`Static only`。在官方与云手机的 7.2.5.32 样本中，阅读页处理 `ErrorCodeException` 时，业务码等于 `110` 的分支读取 `string/ceg`（`0x7f061114`）。该默认资源的完整文本为“当前版本不安全，请到正规应用市场下载”。阅读页把字符串交给 `CommonErrorView.setErrorText`，最终写入 `id/d8u` 文本控件。两个样本中承载这段逻辑的 DEX 内容相同。官方 7.4.7.32 样本的阅读页也将 `110` 映射到相同的完整文本，资源变为 `string/cuw`（`0x7f06137c`）。新版结论来自离线检查。
+
+`Sample verified`。11 月 30 日在 API 33 云手机上查询已安装应用的资源，`string/ceg` 从默认配置解析为上述完整提示。前台 `ReaderActivity` 的界面树中恰有一个 `com.dragon.read:id/d8u` 节点显示该文本，与此前点选“第1章 仙缘令”后的界面记录一致。本次选章没有采集到对应请求的响应，单凭提示无法确定这次的业务码或拒绝原因。
+
+11 月 17 日，同一云手机 APK 的独立运行在阅读 JSON 输入、解码和消费三个阶段均记录到 `code=110`。原始采集的 SHA-256 与报告一致，为 `e5cf1e0b77b17f99ab595d6cab8d522d4faa19a00000adae6c4e8f83246fac0c`。该记录确认业务码到达客户端消费端，其服务端来源仍待验证。另一次 10 月 31 日运行在不同的插桩 APK（SHA-256 以 `305166cd` 开头）上记录到 HTTP `200`、业务码 `110` 和 `ILLEGAL_ACCESS`。这次运行与仅重签的同章对照属于不同实验。[11 月 17 日客户端记录](../platforms/bytedance/tomato/evidence/vm9_reader_json_provenance_20261117.json) · [10 月 31 日插桩样本记录](../platforms/bytedance/tomato/evidence/vm9_networkparams_runtime_20261031.json)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
