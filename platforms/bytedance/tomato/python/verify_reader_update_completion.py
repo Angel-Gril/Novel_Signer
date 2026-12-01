@@ -133,6 +133,41 @@ def marker_time(rows, name):
     return times[0]
 
 
+def device_window(folder, marker, rows, *, readbacks=False):
+    intervals = {}
+    observed = []
+    for phase in ("begin", "end", "control"):
+        receipt = (folder / (phase + ".receipt")).read_text(encoding="ascii").strip()
+        prefix = re.escape(marker) + (r"(?:_try[1-4])?" if readbacks else "") + "_" + phase
+        match = re.fullmatch("(" + prefix + r") (\d+\.\d{6}) (\d+\.\d{6})", receipt)
+        if not match:
+            raise ValueError("invalid device receipt for " + phase)
+        name = match[1]
+        before, after = map(Decimal, match.group(2, 3))
+        if after < before:
+            raise ValueError("device clock reversed during " + phase)
+        until = after + Decimal("0.000001")
+        times = [t for t, tag, msg in rows if tag == "UpdateWindow" and msg == name]
+        if readbacks:
+            snapshot = log_rows(folder / (phase + ".log"))
+            if len(snapshot) != 1 or snapshot[0][1:] != ("UpdateWindow", name):
+                raise ValueError("invalid main-buffer readback for " + phase)
+            if times and times != [snapshot[0][0]]:
+                raise ValueError("continuous log conflicts with readback for " + phase)
+        if times:
+            observed.append(phase)
+        if readbacks:
+            times = [snapshot[0][0]]
+        if times:
+            if len(times) != 1 or times[0] >= until or times[0] + MILLISECOND <= before:
+                raise ValueError("system log conflicts with device receipt for " + phase)
+            before, until = max(before, times[0]), min(until, times[0] + MILLISECOND)
+        intervals[phase] = (before, until)
+    if intervals["begin"][1] > intervals["end"][0] or intervals["end"][1] > intervals["control"][0]:
+        raise ValueError("overlapping device window markers")
+    return intervals, observed
+
+
 def directory_trace(path):
     changes = []
     controls = []
@@ -257,10 +292,25 @@ def verify(folder, notices_folder=None):
         batch.append("_continued")
     system = [log_rows(folder / ("system" + suffix + ".log")) for suffix in batch]
     poll_segments = [polls(folder / ("poll" + suffix + ".txt")) for suffix in batch]
-    first_marker = next(msg for _, tag, msg in system[0] if tag == "UpdateWindow" and msg.endswith("_begin"))
-    start = marker_time(system[0], first_marker)
     last_marker = trial["marker"]
     cutover = None
+    boundaries = None
+    if trial.get("device_window_receipts"):
+        if len(batch) != 1:
+            raise ValueError("device window receipts require a single segment")
+        boundaries, observed_markers = device_window(
+            folder, last_marker, system[0], readbacks=trial.get("device_window_readbacks", False))
+        start, end = boundaries["begin"][0], boundaries["end"][1]
+        control = boundaries["control"][0]
+    else:
+        first_marker = next((msg for _, tag, msg in system[0] if tag == "UpdateWindow" and msg.endswith("_begin")), None)
+        if first_marker is None:
+            raise ValueError("first capture begin marker missing")
+        if len(batch) == 1 and first_marker != last_marker + "_begin":
+            raise ValueError("first marker differs from trial")
+        start = marker_time(system[0], first_marker)
+        end = marker_time(system[-1], last_marker + "_end")
+        control = marker_time(system[-1], last_marker + "_control")
     if len(batch) > 1:
         handoff = last_marker + "_begin"
         cutover = marker_time(system[-1], handoff)
@@ -268,10 +318,6 @@ def verify(folder, notices_folder=None):
             raise ValueError("system log segments do not overlap")
         if poll_segments[0][-1][0] < poll_segments[-1][0][0]:
             raise ValueError("directory samples did not overlap at handoff")
-    elif first_marker != last_marker + "_begin":
-        raise ValueError("first marker differs from trial")
-    end = marker_time(system[-1], last_marker + "_end")
-    control = marker_time(system[-1], last_marker + "_control")
     if not start < end < control:
         raise ValueError("invalid observation window")
 
@@ -279,12 +325,20 @@ def verify(folder, notices_folder=None):
     activity_tags = {"wm_create_activity", "wm_resume_activity", "ActivityTaskManager"}
     def launched(tag, msg):
         return tag in activity_tags and (tag != "ActivityTaskManager" or "START u" in msg)
-    if not any(end < t < control and launched(tag, msg) and "com.android.settings/" in msg
-               for t, tag, msg in events):
+    settings_times = [t for t, tag, msg in events if launched(tag, msg) and "com.android.settings/" in msg]
+    settings_observed = (any(end <= t and t + MILLISECOND <= control for t in settings_times) if boundaries
+                         else any(end < t < control for t in settings_times))
+    if not settings_observed:
         raise ValueError("settings activity control missing from system log")
     rows = sorted((row for part in poll_segments for row in part), key=lambda row: row[0])
     if rows[0][0] < start or rows[-1][0] > end:
         raise ValueError("directory sampling falls outside marked window")
+    if boundaries:
+        if rows[0][0] < boundaries["begin"][1] or rows[-1][0] + MILLISECOND > boundaries["end"][0]:
+            raise ValueError("directory samples overlap a window marker")
+        if any(launched(tag, msg) and t < upper and t + MILLISECOND > lower
+               for t, tag, msg in events for lower, upper in (boundaries["begin"], boundaries["end"])):
+            raise ValueError("activity launch overlaps a window marker")
     max_gap = max(b[0] - a[0] for a, b in zip(rows, rows[1:]))
     files = [(t, name, size) for t, sizes in rows for name, size in sizes.items()]
     if not files:
@@ -369,6 +423,14 @@ def verify(folder, notices_folder=None):
         result["update_directory_events"] = changes
     result["candidate_disappearance"] = candidate_disappearance(
         poll_segments, start, changes, monitor_times, last_parse_by_pid, notices)
+    if boundaries:
+        result["device_window"] = {
+            "logcat_markers": observed_markers,
+            "duration_lower_seconds": float(boundaries["end"][0] - boundaries["begin"][1]),
+            "duration_upper_seconds": float(end - start),
+        }
+        if trial.get("device_window_readbacks"):
+            result["device_window"]["main_buffer_readbacks"] = ["begin", "end", "control"]
     if notices_folder is not None:
         result["notification_control"] = notification_control(notices_folder, folder.name, start, end)
     return result

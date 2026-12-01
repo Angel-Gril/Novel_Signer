@@ -1,11 +1,103 @@
 from decimal import Decimal
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock
 
 from verify_reader_update_completion import (
-    CANDIDATE, candidate_disappearance, held_candidate, progress_after_timeout, update_timeout,
+    CANDIDATE, candidate_disappearance, device_window, held_candidate, progress_after_timeout, update_timeout,
 )
+
+
+class DeviceWindowTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        for phase, t in (("begin", 10), ("end", 20), ("control", 30)):
+            self.receipt(phase, f"run_{phase} {t}.000800 {t}.002000")
+
+    def receipt(self, phase, text):
+        (self.folder / (phase + ".receipt")).write_text(text, encoding="ascii")
+
+    def test_millisecond_log_overlaps_device_bracket(self):
+        result, observed = device_window(self.folder, "run", [(Decimal("10.000"), "UpdateWindow", "run_begin")])
+        self.assertEqual(observed, ["begin"])
+        self.assertEqual(result["begin"], (Decimal("10.000800"), Decimal("10.001000")))
+        self.assertEqual(result["end"], (Decimal("20.000800"), Decimal("20.002001")))
+
+    def test_unrelated_receipt(self):
+        self.receipt("end", "other_end 20.000800 20.002000")
+        with self.assertRaisesRegex(ValueError, "invalid device receipt"):
+            device_window(self.folder, "run", [])
+
+    def test_missing_receipt(self):
+        (self.folder / "control.receipt").unlink()
+        with self.assertRaises(FileNotFoundError):
+            device_window(self.folder, "run", [])
+
+    def test_reversed_clock(self):
+        self.receipt("begin", "run_begin 10.002000 10.000800")
+        with self.assertRaisesRegex(ValueError, "clock reversed"):
+            device_window(self.folder, "run", [])
+
+    def test_overlapping_receipts(self):
+        self.receipt("begin", "run_begin 10.000000 20.000800")
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            device_window(self.folder, "run", [])
+
+    def test_conflicting_or_duplicate_raw_markers(self):
+        row = (Decimal("20.001"), "UpdateWindow", "run_end")
+        for rows in ([(Decimal("20.003"), "UpdateWindow", "run_end")], [row, row]):
+            with self.assertRaisesRegex(ValueError, "conflicts"):
+                device_window(self.folder, "run", rows)
+
+    def snapshots(self):
+        for phase, t in (("begin", 10), ("end", 20), ("control", 30)):
+            (self.folder / (phase + ".log")).write_text(
+                f"  {t}.001 42 43 I UpdateWindow: run_{phase}\n", encoding="ascii")
+
+    def test_independent_readbacks_narrow_receipts_without_filling_stream_gaps(self):
+        self.snapshots()
+        rows = [(Decimal("30.001"), "UpdateWindow", "run_control")]
+        result, observed = device_window(self.folder, "run", rows, readbacks=True)
+        self.assertEqual(result["begin"], (Decimal("10.001"), Decimal("10.002")))
+        self.assertEqual(observed, ["control"])
+
+    def test_readback_must_agree_with_continuous_stream(self):
+        self.snapshots()
+        rows = [(Decimal("10.000"), "UpdateWindow", "run_begin")]
+        with self.assertRaisesRegex(ValueError, "continuous log conflicts"):
+            device_window(self.folder, "run", rows, readbacks=True)
+
+    def test_readback_and_receipt_must_identify_same_attempt(self):
+        self.snapshots()
+        self.receipt("begin", "run_try2_begin 10.000800 10.002000")
+        with self.assertRaisesRegex(ValueError, "invalid main-buffer"):
+            device_window(self.folder, "run", [], readbacks=True)
+        (self.folder / "begin.log").write_text("10.001 42 43 I UpdateWindow: run_try2_begin\n")
+        result, observed = device_window(self.folder, "run", [
+            (Decimal("9.000"), "UpdateWindow", "run_try1_begin"),
+            (Decimal("10.001"), "UpdateWindow", "run_try2_begin"),
+        ], readbacks=True)
+        self.assertEqual(observed, ["begin"])
+        self.assertEqual(result["begin"][0], Decimal("10.001"))
+
+    def test_required_readback_missing(self):
+        self.snapshots()
+        (self.folder / "end.log").unlink()
+        with self.assertRaises(FileNotFoundError):
+            device_window(self.folder, "run", [], readbacks=True)
+
+    def test_required_readback_empty_duplicate_foreign_or_outside_receipt(self):
+        self.snapshots()
+        path = self.folder / "begin.log"
+        line = path.read_text(encoding="ascii")
+        for text in ("", line * 2, line.replace("run_begin", "other_begin"), line.replace("10.001", "10.003")):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                path.write_text(text, encoding="ascii")
+                device_window(self.folder, "run", [], readbacks=True)
 
 
 class HeldCandidateTests(unittest.TestCase):

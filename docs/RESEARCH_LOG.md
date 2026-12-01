@@ -4713,6 +4713,14 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 设备观察脚本支持第三参数 `--sample-identity`。按前述命令向校验器传入 `--path-observer` 即可复算逐组的路径采样。四项边界回归覆盖时间截断与采样重叠、inode 替换和跨线程日志，11 份现有应用日志的警告组计数与修改前一致。[设备观察脚本](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_archive_parser_calls.py)
 
+### 2026-12-02 云手机更新窗口的三处日志标记
+
+`Sample verified`。在空载对照中，使用 `logcat -f` 的进程仍在运行，文件后来增长到 4096 字节。核对命令行和输出路径后已停止该进程。正式更新的缺标另有记录。03:05 的采集留有三个设备回执，连续日志只记录了设置页对照标记。03:21 的逐阶段读回缺少开始和结束标记，03:25 的读回缺少设置页对照标记。两份逐阶段读回都未通过校验。
+
+03:32 再次从原客户端启动更新。设备端脚本在每次写入前后读取微秒时钟，立即从 main 缓冲区读取带本次编号的日志。宿主机另行连续记录系统活动。开始和设置页对照第一次均读回成功；结束标记第一次读回为空，第二个独立编号在两路日志中时间一致。三处有效标记均落在对应回执区间内。采集目录为 `reader_update_completion_20261202_033232`，复算命令为 `python verify_reader_update_completion.py <采集目录>`，`system.log` 的 SHA-256 为 `11bdcbb3fe423de7cf1fd8151a3f2931a5530836cfeddbb4d32c3758d6458bde`。[设备标记脚本](../platforms/bytedance/tomato/python/android/record_update_window.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
+本次窗口长 50.153 至 50.155 秒，目录采样最大间隔 1.058 秒。最后一次看到升级包时大小为 153,523,611 字节，最后一条解析日志早于文件消失。应用随后尝试发送失败通知，与最后一条解析日志相隔 525 毫秒。目录采样无法区分通知与文件消失的先后。窗口内系统日志中的安装器活动为零，前后安装会话编号相同，设置页对照活动可见，原章节已恢复。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
