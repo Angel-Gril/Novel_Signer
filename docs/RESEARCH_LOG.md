@@ -4685,6 +4685,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 原始更新采集为 `reader_update_completion_20261202_021705`，权限对照为 `reader_notification_control_20261202_021702`。对照中的 `notice_2131832594.txt` SHA-256 为 `a515ada9b657bb96b0bb73035e8259710b0515d80fdc2afec272c75c6ee8adf29`。使用 `verify_reader_update_completion.py <更新采集目录> --notification-control <权限对照目录>` 可核对投递应用、时间窗、失败正文和权限状态。另以采集目录错配、过期通知、发布应用不符及权限未恢复四个反例验证拒绝路径。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-02 更新组件两条日志路径的云手机对照
+
+`Sample verified`。核对云手机现装版本的更新组件，通知禁用时的警告直接调用 `android.util.Log.w`；签名检查失败分支中的 `sign check error` 则调用 `com.bytedance.common.utility.Logger.e(String,String)`，后者先检查写入器是否接受级别 6。两处都使用 `UpdateHelper` 标签。8 份正常更新采集的应用日志均未匹配到 `sign check error`，其中 7 份捕获到通知禁用警告。
+
+在同一台云手机的独立 shell 进程加载现装 APK 中的 Logger，整包 SHA-256 与现装留样 `2aebb1e9…` 一致。以同一标签、同一线程分别直接调用 Android 和阅读器日志接口。初始级别为 4，两条路径的 warning、error 均可见；在测试进程将级别设为 7 后，仅直接调用的 warning、error 可见；恢复级别 4 后四条消息再次全部可见。三个阶段的结束标记均在同一线程，完整顺序共 13 条。
+
+现装 APK 的 DEX 中有两个直接调用 `Logger.setLogLevel` 的位置，传入值均为 2。另有一处 `uj2.w.u` 注册 `uj2.k` 写入器，其双参数错误方法转交给 `LogWrapper.error`，后者还有自己的级别判断。级别 7 是独立进程的实验设置。正式更新的日志没有给出当时的级别或写入器，已有的通知警告不足以证明签名诊断在那个时刻可见。签名比较结果和应用内失败原因仍未确认。
+
+本地对照记录位于 `reader_update_log_routes_20261202_023113`。`sample.log` 的 SHA-256 为 `319a759e99f564d92478de940fe83dfe50187001d82f0fcaf79a5477cf1212e6`。复测时以现装 APK 和对照程序的 DEX 组成类路径，在独立 `app_process` 中运行 `ObserveUpdateLogRoutes`，采集 main 缓冲区的 `UpdateLogControl` 标签，并以程序输出的 PID 过滤。[设备对照程序](../platforms/bytedance/tomato/python/android/ObserveUpdateLogRoutes.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
