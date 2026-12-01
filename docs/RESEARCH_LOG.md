@@ -4519,6 +4519,22 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 本地记录位于 `reader_archive_parser_20261201_203240`。两个文件名对应的 JSON 输出逐字节相同，SHA-256 均为 `9f7ef017de12a8113da566734a2a22db0922e4f7c48a81683557d8030229486a`。采集命令新增 `--archive <设备上的绝对路径>`，可配合已有的 `--serial`、`--android-jar`、`--d8` 参数复测。[采集命令](../platforms/bytedance/tomato/python/capture_vm9_package_identity_android_20261031.py)
 
+### 2026-12-01 手动更新的错误文字与临时文件删除对照
+
+`Sample verified`。在云手机现装 7.2.5.32 的下载完成处理方法中，签名校验失败分支调用 `File.delete()`，随后以 `UpdateHelper` 标签输出 `sign check error`。它还会把错误写到 `app_update` 的 `download` 事件参数 `errorMsg`；应用埋点和 Android 日志是两个输出渠道。此前核对的 `checkBgDownloadApkValid: signature not match` 出自后台校验方法。两段已采集的 UID 日志中，解析最终文件的进程没有记录 `UpdateHelper: sign check error`。日志里出现 `errorMsg` 的一行属于网络下载重试组件，没有把错误归属到升级包签名。
+
+在同一台 Android 13 云手机上，由 shell 进程在应用外部文件目录下创建独立临时子目录。每组先写入 3 字节的 `update.apk.part`，再用与真实下载相同参数的 toybox `inotifyd` 观察 Java 文件操作。每一组操作前后的测试文件删除事件均被捕获。
+
+| Java 操作 | 方法返回值 | 操作后的普通文件 | 与升级文件有关的目录事件 |
+| --- | --- | --- | --- |
+| 改名为 `update.apk` | true | 仅目标文件存在 | `y update.apk` |
+| 改名时目标位置已是目录 | false | 源文件仍在 | 无 |
+| 删除 `update.apk.part` | true | 源、目标文件均不存在 | `d update.apk.part` |
+
+真实下载的最后两条目录事件为 `y update.apk.part`、`d update.apk.part`，随后目录持续为空。其末条事件和最终文件状态都与删除对照一致。单次改名失败后源文件仍在，不能单独解释此次现象；后续清理、执行删除的进程和失败触发条件仍待同次运行记录确认。
+
+云手机实测输出为 `reader_update_file_ops_20261201_210438/operations.txt`，SHA-256 为 `8f3839cde43b33b60884e1b1288648fce7039140f9275d6b48b59ccb10dc7ee4`。将对照程序编译成 DEX 后，以 `app_process /system/bin ObserveUpdateFileEvents /sdcard/Android/data/com.dragon.read/files` 运行，`CLASSPATH` 指向该 DEX。原下载的离线校验命令新增 `sign_check_errors_after_parse` 字段；对完整消息、日志标签和解析进程均作核对。[设备对照程序](../platforms/bytedance/tomato/python/android/ObserveUpdateFileEvents.java) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

@@ -136,6 +136,7 @@ def verify(folder):
     parser_times = set()
     last_parse_by_pid = {}
     notices = []
+    sign_errors = []
     diagnostics = ("signature not match", "md5 not match", "downloaded file not exist", "ERR_TTNET_APP_TIMED_OUT")
     for suffix in batch:
         for t, pid, tag, msg in process_log_rows(folder / ("app" + suffix + ".log")):
@@ -143,10 +144,12 @@ def verify(folder):
                 if tag == "PackageParser" and "/files/update/update.apk.part " in msg:
                     parser_times.add(t)
                     last_parse_by_pid[pid] = max(t, last_parse_by_pid.get(pid, t))
-                if tag == "UpdateHelper" and (notice := DISABLED_NOTICE.fullmatch(msg)):
-                    # Select one recording of the overlap, preserving same-millisecond entries.
-                    if cutover is None or (t >= cutover) == (suffix == "_continued"):
+                # Select one recording of the overlap, preserving same-millisecond entries.
+                if tag == "UpdateHelper" and (cutover is None or (t >= cutover) == (suffix == "_continued")):
+                    if notice := DISABLED_NOTICE.fullmatch(msg):
                         notices.append((t, pid, notice[1], int(notice[2])))
+                    elif msg == "sign check error":
+                        sign_errors.append((t, pid))
                 for term in diagnostics:
                     if term.casefold() in msg.casefold():
                         errors.add((t, tag, term))
@@ -159,6 +162,10 @@ def verify(folder):
         "activity_launch_or_resume_records": len(launched_in_window),
         "installer_activity_records": sum("packageinstaller" in msg.lower() for _, msg in launched_in_window),
         "candidate_parser_seconds": [float(t - start) for t in sorted(parser_times)],
+        "sign_check_errors_after_parse": [
+            {"pid": pid, "ms_after_parse": int((t - last_parse_by_pid[pid]) * 1000)}
+            for t, pid in sorted(sign_errors) if pid in last_parse_by_pid and t >= last_parse_by_pid[pid]
+        ],
         "disabled_notifications_after_parse": [
             {"pid": pid, "ms_after_parse": int((t - last_parse_by_pid[pid]) * 1000),
              "operation": operation, "id": number}
