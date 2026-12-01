@@ -2,7 +2,38 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from verify_reader_archive_parser_calls import DUPLICATE, FAILURE, pathname_checks
+from verify_reader_archive_parser_calls import DUPLICATE, FAILURE, disappearance_to_notice, pathname_checks
+
+
+class MarkedDisappearanceTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        (self.folder / "ready").write_text("10.000000")
+        (self.folder / "done").write_text("11.000000")
+        (self.folder / "observations.txt").write_text("seen 10.050000\nabsent 10.100001 10.102001\n")
+        (self.folder / "app.log").write_text(f"10.103999 17 18 W UpdateHelper: {FAILURE}\n")
+
+    def check(self, bounds=(10010000, 10400000), host=((10103, 17),)):
+        return disappearance_to_notice(self.folder, marked_window=bounds, host_failures=list(host))
+
+    def test_same_log_in_two_recordings(self):
+        self.assertEqual(self.check(), {"lower_us": 1997, "upper_us": 3999})
+
+    def test_touching_notice_bin_does_not_establish_order(self):
+        (self.folder / "observations.txt").write_text("seen 10.050000\nabsent 10.100001 10.103999\n")
+        self.assertLessEqual(self.check()["lower_us"], 0)
+
+    def test_outside_window(self):
+        for bounds in ((10050001, 10400000), (10010000, 10103999), (9000000, 10400000)):
+            with self.subTest(bounds=bounds), self.assertRaisesRegex(ValueError, "outside confirmed"):
+                self.check(bounds=bounds)
+
+    def test_other_process_time_missing_and_duplicate_notices(self):
+        for host in ([(10103, 19)], [(10104, 17)], [], [(10103, 17)] * 2):
+            with self.subTest(host=host), self.assertRaisesRegex(ValueError, "notices differ"):
+                self.check(host=host)
 
 
 class PathnameChecksTests(unittest.TestCase):

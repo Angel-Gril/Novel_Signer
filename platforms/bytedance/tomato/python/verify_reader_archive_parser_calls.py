@@ -103,7 +103,7 @@ def microseconds(stamp):
     return int(stamp.replace(".", ""))
 
 
-def disappearance_to_notice(folder):
+def disappearance_to_notice(folder, *, marked_window=None, host_failures=None):
     seen, absent = (folder / "observations.txt").read_text().splitlines()
     seen_label, first = seen.split()
     absent_label, last, missing = absent.split()
@@ -114,14 +114,21 @@ def disappearance_to_notice(folder):
     first, last, missing = map(microseconds, (first, last, missing))
     if not start <= first <= last <= missing <= end:
         raise ValueError("unordered or out-of-window file observations")
-    notices = [microseconds(t) for t, _, _, tag, msg in log_rows(folder / "app.log")
-               if tag == "UpdateHelper" and msg == FAILURE]
-    in_window = [t for t in notices if start <= t <= end]
+    in_window = [(microseconds(t), int(pid)) for t, pid, _, tag, msg in log_rows(folder / "app.log")
+                 if tag == "UpdateHelper" and msg == FAILURE and start <= microseconds(t) <= end]
     if len(in_window) != 1:
         raise ValueError("expected one failure notice during path observation")
+    notice, pid = in_window[0]
+    if marked_window is not None:
+        begin_after, end_before = marked_window
+        if not (start <= begin_after <= first and missing + 1 <= end_before <= end
+                and begin_after <= notice and notice + 1 <= end_before):
+            raise ValueError("path observations or notice outside confirmed update window")
+        if host_failures != [(notice // 1000, pid)]:
+            raise ValueError("host and path observer failure notices differ")
     # A displayed microsecond denotes a bin. The last positive check follows its
     # timestamp, and the first negative check precedes its timestamp.
-    return {"lower_us": in_window[0] - (missing + 1), "upper_us": in_window[0] + 1 - last}
+    return {"lower_us": notice - (missing + 1), "upper_us": notice + 1 - last}
 
 
 def pathname_checks(folder):
