@@ -4357,6 +4357,20 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 本地目录为 `reader_signer_history_20261201_155944`。九行验签输出 `verification.txt` 的 SHA-256 为 `cb6ca9ae956a4f314ac5341da12c4317a000fdcb972d30b3010c399b0f652afa`，本轮设备记录 `android_identity.json` 为 `3acb286af762428d4eef3e8a73fe50c913262cb6b65d240dc4f391dc36bf9dcf`。使用 JDK 17 执行 `java --class-path <apksigner.jar> ReadApkSignerHistory.java <APK路径...>` 可复算。[只读验签程序](../platforms/bytedance/tomato/python/android/ReadApkSignerHistory.java) · [官方旧版设备记录](../platforms/bytedance/tomato/evidence/vm9_package_identity_control_20261031.json)
 
+### 2026-12-01 同进程读本地正文后，在新的在线阅读页重开第 2 章
+
+`Sample verified`。在 Android 13 云手机主用户上冷启动现装 7.2.5.32，从书架历史进入原书书封并点选第 2 章《三娃子之死》。出现版本提示后打开此前的 150 行自制 TXT，向后翻一页，再退回第一页。退出本地阅读页，从书架历史重新进入同书书封，再点选同章。七次页面采集使用同一主进程，第一次在线、本地、第二次在线分别对应三个不同的前台阅读活动实例。
+
+| 阶段 | 采集结果 |
+| --- | --- |
+| 第一次在线选章 | 书封上可见“左滑开始阅读”。点选后出现版本提示，主进程在点击后 157 毫秒写出该章编号。 |
+| 本地第一页、第二页、退回第一页 | 三次正文区域逐像素匹配 11 月 30 日核实的对应页；前两页内容不同，第一次与退回后的整张 PNG 也相同。 |
+| 第二次在线选章 | 新建的阅读页先显示书封。再次点选后出现相同的版本提示。前两秒的 52 条主进程记录中未见该章编号，点击时的目录文本、节点边界及行像素均核对为《三娃子之死》。 |
+
+两次选章后的提示文字像素均匹配已核实样本。在这次运行中，阅读进程可以显示本地正文并翻页，离开本地书重新进入在线书仍能复现提示，未采集章节响应码。
+
+首次试采发现，系统同时保留两个同名阅读页时，原采集器会取到列表中排在前面的后台实例。已将实例选择改为匹配 `topResumedActivity` 的活动标识、组件和 PID，截图后复查标识；本节数据均取自修正后的完整重跑。首次试采不作为控件证据。完整采集目录为 `reader_local_roundtrip_20261201_161827`。在线前后两份日志的 SHA-256 为 `c5f42493a8084c182cd82ee52ae7219cbe7340ac945146ff665b8afd44bd762a`、`8a996a964ff00a3e0b78fd2865811505472a2e9df595fc501103e96fe0969fa5`。运行 `verify_reader_local_roundtrip.py <采集目录>` 可复算。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_local_roundtrip.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
