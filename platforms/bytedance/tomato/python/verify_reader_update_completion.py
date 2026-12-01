@@ -336,10 +336,43 @@ def failure_notification_click(folder, notice_lines, key, posted_ms):
             "reader_warning_visible": click["reader_warning_after_tap"]}
 
 
+def progress_samples(folder, key, created_ms, failure_ms):
+    values = []
+    header = re.compile(r"NotificationRecord\(.* key=" + re.escape(key)
+                        + r": Notification\(channel=update_channel_01 ")
+    files = sorted(folder.glob("*.txt"))
+    for index, path in enumerate(files):
+        fields = [line.strip() for line in path.read_text(encoding="utf8").splitlines() if line.strip()]
+        headers = [line for line in fields if line.startswith("NotificationRecord(")]
+        if (path.name != f"{index:05d}.txt" or len(headers) != 1
+                or fields[0] != headers[0] or not header.match(headers[0])):
+            raise ValueError("invalid progress notification sequence or key")
+
+        def field(pattern):
+            matches = [m[1] for line in fields if (m := re.fullmatch(pattern, line))]
+            if len(matches) != 1:
+                raise ValueError("missing or duplicate progress field")
+            return matches[0]
+
+        if (int(field(r"mCreationTimeMs=(\d+)")) != created_ms or field(r"android.progressMax=Integer \((\d+)\)") != "100"
+                or field(r"android.progressIndeterminate=Boolean \((\w+)\)") != "false"):
+            raise ValueError("notification instance or progress scale changed")
+        updated = int(field(r"mUpdateTimeMs=(\d+)"))
+        percent = int(field(r"android.progress=Integer \((\d+)\)"))
+        if not created_ms <= updated <= failure_ms or percent > 100 or (values and updated < values[-1][0]):
+            raise ValueError("invalid progress value or timestamp")
+        if values and updated == values[-1][0] and percent != values[-1][1]:
+            raise ValueError("ambiguous progress at the same timestamp")
+        if not values or values[-1] != (updated, percent):
+            values.append((updated, percent))
+    if not values:
+        raise ValueError("missing progress samples")
+    return {"snapshot_count": len(files), "distinct_updates_observed": len(values),
+            "first_percent": values[0][1], "last_percent": values[-1][1], "highest_percent": max(p for _, p in values),
+            "ms_from_last_observed_update_to_failure": failure_ms - values[-1][0]}
+
+
 def notification_control(folder, run_name, start, end):
-    collector = (folder / "collector.txt").read_text().splitlines()
-    if not collector or collector[0] != run_name:
-        raise ValueError("notification control belongs to a different update")
     trial = json.loads((folder / "trial.json").read_bytes())
     before, enabled = trial["before"], trial["enabled"]
     ignored = {"POST_NOTIFICATION: ignore", "Uid mode: POST_NOTIFICATION: ignore"}
@@ -349,6 +382,13 @@ def notification_control(folder, run_name, start, end):
             or ignored.isdisjoint(before["appops"].splitlines()) or allowed.isdisjoint(enabled["appops"].splitlines())
             or not ignored.isdisjoint(enabled["appops"].splitlines())):
         raise ValueError("notification permission control incomplete")
+    return notification_records(folder, run_name, start, end, trial)
+
+
+def notification_records(folder, run_name, start, end, trial=None):
+    collector = (folder / "collector.txt").read_text().splitlines()
+    if not collector or collector[0] != run_name:
+        raise ValueError("notification control belongs to a different update")
     result = {}
     for name, number in (("progress", 2131832596), ("failure", 2131832594)):
         lines = [line.strip() for line in (folder / f"notice_{number}.txt").read_text(encoding="utf8").splitlines()]
@@ -362,19 +402,24 @@ def notification_control(folder, run_name, start, end):
         if len(times) != 1 or not start * 1000 <= times[0] <= end * 1000:
             raise ValueError("notification timestamp outside update")
         if name == "failure":
-            if header[1] not in trial["active_after_update"] or "android.text=String (下载更新失败)" not in lines:
+            if ((trial is not None and header[1] not in trial["active_after_update"])
+                    or "android.text=String (下载更新失败)" not in lines):
                 raise ValueError("missing active download failure")
-            if trial.get("follow_failure") or (folder / "notification_click.json").exists():
+            if trial is not None and (trial.get("follow_failure") or (folder / "notification_click.json").exists()):
                 result["click"] = failure_notification_click(folder, lines, header[1], times[0])
-        elif "android.progressMax=Integer (100)" not in lines:
-            raise ValueError("missing download progress maximum")
+            if trial is None or trial.get("sample_progress"):
+                result["progress_samples"] = progress_samples(folder / "progress_samples", progress_key, progress_created, times[0])
+        else:
+            if "android.progressMax=Integer (100)" not in lines:
+                raise ValueError("missing download progress maximum")
+            progress_key, progress_created = header[1], times[0]
         result[name + "_ms_from_start"] = times[0] - int(start * 1000)
     if result["progress_ms_from_start"] >= result["failure_ms_from_start"]:
         raise ValueError("notification timestamps out of order")
     return result
 
 
-def verify(folder, notices_folder=None):
+def verify(folder, notices_folder=None, *, progress_folder=None):
     trial = json.loads((folder / "trial.json").read_bytes())
     batch = [""]
     if (folder / "system_continued.log").exists():
@@ -542,12 +587,16 @@ def verify(folder, notices_folder=None):
             result["update_destination"] = destination_samples(folder / "path_observer", marked_window)
     if notices_folder is not None:
         result["notification_control"] = notification_control(notices_folder, folder.name, start, end)
+    if progress_folder is not None:
+        result["notification_progress"] = notification_records(progress_folder, folder.name, start, end)
     return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--notification-control", type=Path, help="permission snapshots and active system notifications")
+    notifications = parser.add_mutually_exclusive_group()
+    notifications.add_argument("--notification-control", type=Path, help="permission snapshots and active system notifications")
+    notifications.add_argument("--notification-progress", type=Path, help="progress snapshots and failure notice from the same run")
     args = parser.parse_args()
-    print(json.dumps(verify(args.folder, args.notification_control), indent=2))
+    print(json.dumps(verify(args.folder, args.notification_control, progress_folder=args.notification_progress), indent=2))

@@ -4791,6 +4791,14 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 这一异常解释了独立进程中的空值。检查已有的 22 份非空应用内更新日志，未找到同一条警告，阅读器实际更新失败的原因仍待确定。设备观察程序增加 `--installed-only` 参数。原始记录为 `reader_installed_query_20261202_055126`，完整窗口的 `one.live` 和 `five.live` 的 SHA-256 分别为 `ee4194e8b91105a4dfe80020c86dd315d38320f7a41413eb3654f5b2748e4fd6` 和 `02f60bfa41495fc71d50120d5a285d5fdd9acdf877ab99af0304f193047e4c10`。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveUpdateCertificateInputs.java)
 
+### 2026-12-02 云手机更新进度、临时包解析与失败通知的时间顺序
+
+`Sample verified`。以同一次更新的设备开始标记为零点，28 份系统通知快照记录了 23 个不同的更新时间。首个观测值为 0%，最后一次观测到的进度更新在第 33.930 秒，显示 94%，也是本轮最高观测值。第 34.897 秒，`PackageParser` 针对 `update.apk.part` 记录了清单第 840 行的 `No actions in intent filter` 警告。第 36.010 秒，系统创建了“下载更新失败”通知，距最后一次观测到的进度更新 2.080 秒，距解析警告 1.113 秒。这段应用日志没有给出更新任务的失败码。进度通知按快照采样，两个样本之间可能出现过更高值。
+
+目录采样中 `update.apk.part` 达到 153,523,611 字节。三个设备窗口标记齐全，窗口内没有观察到安装器活动，前后安装会话编号一致。下载期间查询下载服务和下载通知服务，两者均返回 `nothing to dump`。前一轮曾采到 96%，返回阅读页时导航中断，该轮单独保留。此次完整更新窗口结束后，通知权限已撤销，但最后一次 ADB 查询失败，通知权限汇总未保存。本次只复算更新窗口和通知序列，现有记录仍无法确定客户端报告失败的条件。
+
+原始目录为 `reader_update_completion_20261202_061406` 和 `reader_notification_control_20261202_061402`。运行 `python verify_reader_update_completion.py <更新目录> --notification-progress <通知目录>` 可复算。原有 `--notification-control` 入口对上一组完整权限记录复算出 63.815 秒的失败通知点击间隔。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

@@ -6,9 +6,45 @@ import unittest
 from unittest.mock import Mock
 
 from verify_reader_update_completion import (
-    CANDIDATE, candidate_disappearance, device_window, failure_notification_click, held_candidate, progress_after_timeout,
-    transfer_identity, update_timeout,
+    CANDIDATE, candidate_disappearance, device_window, failure_notification_click, held_candidate,
+    progress_after_timeout, progress_samples, transfer_identity, update_timeout,
 )
+
+
+class NotificationProgressTests(unittest.TestCase):
+    key = "0|com.dragon.read|2131832596|null|10001"
+
+    def check(self, rows, *, prefix="", extra_record="", **changes):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for index, (updated, percent) in enumerate(rows):
+                fields = {"key": self.key, "created": 1000, "limit": 100, "indeterminate": "false", **changes}
+                raw = ("NotificationRecord(x key={key}: Notification(channel=update_channel_01 ))\n"
+                       "mCreationTimeMs={created}\nandroid.progressMax=Integer ({limit})\n"
+                       "android.progressIndeterminate=Boolean ({indeterminate})\n").format(**fields)
+                raw += f"mUpdateTimeMs={updated}\nandroid.progress=Integer ({percent})\n"
+                (folder / f"{index:05d}.txt").write_text(prefix + raw + extra_record, encoding="utf8")
+            return progress_samples(folder, self.key, 1000, 2000)
+
+    def test_repeated_observations_and_decreasing_progress(self):
+        result = self.check([(1000, 0), (1500, 95), (1500, 95), (1800, 92)])
+        self.assertEqual(result, {"snapshot_count": 4, "distinct_updates_observed": 3, "first_percent": 0,
+                         "last_percent": 92, "highest_percent": 95, "ms_from_last_observed_update_to_failure": 200})
+
+    def test_wrong_notification_instance_or_scale(self):
+        for changes in ({"key": self.key + "2"}, {"created": 700}, {"limit": 1000}, {"indeterminate": "true"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.check([(1200, 20)], **changes)
+
+    def test_missing_or_inconsistent_updates(self):
+        for rows in ([], [(1200, 5), (1200, 6)], [(1600, 5), (1300, 6)], [(2001, 50)], [(1500, 101)]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                self.check(rows)
+
+    def test_indented_notification_headers(self):
+        self.assertEqual(self.check([(1200, 20)], prefix="  ")["last_percent"], 20)
+        with self.assertRaisesRegex(ValueError, "sequence or key"):
+            self.check([(1200, 20)], extra_record="  NotificationRecord(foreign)\n")
 
 
 class FailureClickTests(unittest.TestCase):
