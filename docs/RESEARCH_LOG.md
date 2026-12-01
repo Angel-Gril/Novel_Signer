@@ -4785,6 +4785,12 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 私有记录为 `reader_certificate_inputs_20261202_053029/inputs.json` 和 `repeat.json`，SHA-256 均为 `bbd38835adbc8960bdf55b93a26cf9d24636a72a50ddca5aec51e32b11584b92`。复测时将观察程序 DEX 与现装 APK 加入类路径，以 `app_process /system/bin ObserveUpdateCertificateInputs <升级包路径>` 启动新进程。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveUpdateCertificateInputs.java)
 
+### 2026-12-02 独立进程读取现装证书时报告应用未初始化
+
+`Sample verified`。在云手机上启动五个独立 shell 进程，以同一包上下文分别读取现装包证书。每次 Android 包管理器均返回现装 7.2.5.32 的证书（SHA-256 前缀 `dad61dc4`），每次客户端读取方法均返回 `null`。两次采集在该调用的起止标记之间记录到同一进程、同一线程的 `SignUtils` 警告，异常为 `java.lang.IllegalStateException: App has not been initialized !`。两次采集的实时日志和缓冲区读回均逐行吻合。其余三次缺少至少一个标记。
+
+这一异常解释了独立进程中的空值。检查已有的 22 份非空应用内更新日志，未找到同一条警告，阅读器实际更新失败的原因仍待确定。设备观察程序增加 `--installed-only` 参数。原始记录为 `reader_installed_query_20261202_055126`，完整窗口的 `one.live` 和 `five.live` 的 SHA-256 分别为 `ee4194e8b91105a4dfe80020c86dd315d38320f7a41413eb3654f5b2748e4fd6` 和 `02f60bfa41495fc71d50120d5a285d5fdd9acdf877ab99af0304f193047e4c10`。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveUpdateCertificateInputs.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

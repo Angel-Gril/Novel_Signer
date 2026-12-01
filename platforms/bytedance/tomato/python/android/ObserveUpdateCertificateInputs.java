@@ -3,6 +3,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Looper;
+import android.util.Log;
 import java.lang.reflect.Method;
 import java.security.MessageDigest;
 import org.json.JSONArray;
@@ -24,7 +25,10 @@ public final class ObserveUpdateCertificateInputs {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 1 || !args[0].startsWith("/")) throw new IllegalArgumentException("expected APK path");
+        boolean installedOnly = args.length == 1 && args[0].equals("--installed-only");
+        if (!installedOnly && (args.length != 1 || !args[0].startsWith("/"))) {
+            throw new IllegalArgumentException("expected APK path or --installed-only");
+        }
         Looper.prepareMainLooper();
         Class<?> thread = Class.forName("android.app.ActivityThread");
         Context system = (Context) thread.getMethod("getSystemContext").invoke(thread.getMethod("systemMain").invoke(null));
@@ -39,7 +43,13 @@ public final class ObserveUpdateCertificateInputs {
         JSONObject result = new JSONObject().put("context", reader.getPackageName())
                 .put("uid", android.os.Process.myUid()).put("installed_version", installed.versionName);
         result.put("android_installed", fingerprints(installed.signatures));
+        if (installedOnly) Log.i("ReaderInstalledQuery", "begin");
         result.put("reader_installed", fingerprints((Signature[]) installedInput.invoke(null, reader)));
+        if (installedOnly) {
+            Log.i("ReaderInstalledQuery", "end");
+            System.out.println(result);
+            System.exit(0);
+        }
         JSONArray archives = new JSONArray();
         for (String path : new String[]{installed.applicationInfo.sourceDir, args[0]}) {
             PackageInfo archive = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES);
