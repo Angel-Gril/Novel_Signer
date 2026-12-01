@@ -4343,6 +4343,20 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 本地采集目录为 `reader_web_client_pair_20261201_154146`。按上表顺序，浏览器截图 SHA-256 分别为 `b78011c480ad1326a5a240828062090e5a5c60d948a6a6d976f509f49c87b47a`、`d6e59b9a38ab801916ffc6c6b3ac694508342eb8f6ade9205737a54c4e7604c3`。使用 `verify_reader_book_pair.py <采集目录> --with-browser` 核验两次网页打开记录、浏览器标题及截图摘要、客户端选章日志和提示区域。正文内容的核验来自保留的浏览器原图。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_book_pair.py)
 
+### 2026-12-01 官网新版、旧版归档与云手机现装包的签名轮换记录
+
+`Sample verified`。用 Android Build Tools 35.0.0 的 apksig 分别对三份 APK 验签，每次将最低与最高检查平台固定为同一 API 级别。共九次验证通过。下表用证书 DER 的 SHA-256 前八位标记签名者，箭头表示 APK 中通过验证的证书轮换顺序。
+
+| 样本 | API 27 有效签名者（v2） | API 28、33 有效签名者（v3） | API 28、33 轮换记录 |
+| --- | --- | --- | --- |
+| 官方签名旧版归档 7.2.5.32 | `c6bbd352` | `1a5a8913` | `c6bbd352` → `1a5a8913` |
+| 官网下载 7.4.7.32 | `c6bbd352` | `1a5a8913` | `c6bbd352` → `1a5a8913` |
+| 云手机现装 7.2.5.32 留样 | `dad61dc4` | `dad61dc4` | 未含轮换记录 |
+
+本轮直接读取 Android 13 主用户的包管理记录。云手机现装 APK 的整包 SHA-256 与离线留样一致。旧签名 API、当前签名者和签名历史均只返回同一张 857 字节证书，指纹为 `dad61dc4e25b467f7e723d36887f1dd740fa5c3d6ad1a70115ba54794d8df248`。10 月 31 日保存的官方旧版设备记录则列出两张 921 字节证书，与本次两个官方签名样本的轮换顺序一致。包管理器还报告云手机安装源为 `installer=null`、`packageSource=0`，没有给出可辨识的应用市场。此前同一云手机 APK 曾在工作资料成功显示同章正文，因此签名差异本身不足以解释主用户提示。
+
+本地目录为 `reader_signer_history_20261201_155944`。九行验签输出 `verification.txt` 的 SHA-256 为 `cb6ca9ae956a4f314ac5341da12c4317a000fdcb972d30b3010c399b0f652afa`，本轮设备记录 `android_identity.json` 为 `3acb286af762428d4eef3e8a73fe50c913262cb6b65d240dc4f391dc36bf9dcf`。使用 JDK 17 执行 `java --class-path <apksigner.jar> ReadApkSignerHistory.java <APK路径...>` 可复算。[只读验签程序](../platforms/bytedance/tomato/python/android/ReadApkSignerHistory.java) · [官方旧版设备记录](../platforms/bytedance/tomato/evidence/vm9_package_identity_control_20261031.json)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
