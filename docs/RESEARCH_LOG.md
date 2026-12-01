@@ -4425,6 +4425,20 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 八个阶段的截图、界面树及设备时间保存在本地 `reader_feedback_20261201_170712`。选中前后表单截图 SHA-256 分别为 `4f26befb0a0a88230b39655ded457a917a68ae8be1bcb841d89266e905fa804a`、`c921abe997fada9b8ffc5e05a079ea20a128ab36218827c42260b5147eec1a1b`。运行 `verify_reader_feedback_form.py <采集目录>` 可复核文件摘要、进程、选中状态和退出后的画面，并列出表单的全部可见文本。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_feedback_form.py)
 
+### 2026-12-01 用 Perfetto 对齐《三娃子之死》的选章、帧事件与报错截图
+
+`Sample verified`。在 Android 13 云手机的主用户冷启动 7.2.5.32，从书封目录点选第 2 章。Perfetto 配置了 android.log、SurfaceFlinger 帧时间线和面向该应用的 ftrace 标记。设备本地记录 48 秒，日志与帧数据分用两个缓冲区，合计 6 MiB。首尾两条控制日志分别落在点击前 749 毫秒、点击后 9933 毫秒，覆盖点击和两张提示截图。
+
+| 记录 | 距点击开始 |
+| --- | ---: |
+| Perfetto 的 Android 日志与单独采集的 logcat 均记录章节索引 1、编号 `7400646995532055065` | 409 毫秒 |
+| 第一张版本提示截图采完 | 2687 毫秒 |
+| 第二张版本提示截图采完 | 6777 毫秒 |
+
+在点击至第二张图采完的窗口内，按阅读进程 PID 和阅读页图层核对到 394 个实际 Surface 帧开始事件。画面内容由截图及提示文本节点确认。Perfetto 为阅读主进程保留了 207 条指定标签的日志，另一路 logcat 有 256 条带时间戳的应用 UID 日志。两路已保存的日志均未见独立数值 `110` 或 `ILLEGAL_ACCESS`。Perfetto 未提供 ftrace 事件包，统计中有 1 个被丢弃的数据块、0 个无效包。这次记录确认了选章与提示画面，章节请求的业务码仍未知。
+
+另有两次尝试在点击前停止，分别因设备不接受日志配置名和启动时存在多个同名 PID。驱动现按系统记录的前台活动实例消解 PID 歧义。一次 24 秒试采完成选章，但 Perfetto 缺少结束标记，未计入本表。完整跟踪保存在 `reader_perfetto_chapter_20261201_173336/chapter.pftrace`，设备和主机计算的 SHA-256 均为 `a1f4701eaaba3bffa48ef5512620acdf7767a8cd0e620c6e91986e52138a08c7`。校验器使用 Python 包 `perfetto==0.16.0` 的 Android 帧事件定义，可运行 `verify_reader_perfetto_chapter.py <采集目录>` 复算。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_perfetto_chapter.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
