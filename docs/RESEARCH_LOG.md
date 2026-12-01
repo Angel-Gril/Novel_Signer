@@ -4592,6 +4592,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 运行 `verify_reader_update_completion.py <采集目录>` 可从 `candidate_disappearance` 复算轮询边界和逐条日志的顺序。5 项回归测试覆盖毫秒边界、重叠采集段、缺失或歧义的删除事件等情况。原始采集的 20 个既有输出字段与修改前一致。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py) · [回归测试](../platforms/bytedance/tomato/python/test_reader_update_completion.py)
 
+### 2026-12-02 应用内升级包请求超时后的文件增长与失败通知分支
+
+`Sample verified`。复核 `reader_update_completion_20261201_191600` 的两段应用日志。窗口内 3 条含 `ERR_TTNET_APP_TIMED_OUT` 的记录中，后两条的结构化请求详情明确指向名称带有 `fanqie_update_64_v7.4.7.32_` 的 APK。响应处理器与重试模块相隔 13 毫秒，进程、线程、下载任务标识、完整请求地址与跳转链均相同。请求方法为 GET，网络错误码为 -199。最早一条记录的请求路径没有这个更新包名称。
+
+重试日志出现在窗口开始后 2,983.271 秒。随后同一段轮询中，`update.apk.part.tp` 从首次采到的 130,382,420 字节增至 153,468,928 字节，增加 23,086,508 字节。最终文件大小为 153,523,611 字节，摘要与此前保留的应用内升级包逐字节匹配。重试日志至最后一条 APK 解析日志相隔 222.395 秒，失败通知尝试又在后者 443 毫秒后出现。由此可确认升级包传输中发生过超时，且超时后临时文件继续增长至完整包出现。
+
+核对现装样本的 `classes15.dex`（SHA-256 为 `281913a71c0d538c2c87cadf30c22040d1180fe9542fff4725dbf29b7179f8f2`），`com.ss.android.update.a0.y0(Message)` 按 `Message.what` 分派，值为 4 时依次取消 2131832596、2131832595、2131832597 三条通知，再调用 `S0()` 尝试发送“下载更新失败”。四步顺序及编号与采集一致。完成处理方法 `a0.S(...)` 中可见发送空消息 4 的调用点。本次日志没有记录进入该调用点的条件值，更新组件最终判定失败的原因仍待实测。
+
+运行 `verify_reader_update_completion.py <采集目录>` 可复算 `update_apk_timeouts` 中的版本、错误码和同段采样的文件增量。文件消失或变小时结束统计。8 项离线回归通过。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py) · [回归测试](../platforms/bytedance/tomato/python/test_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

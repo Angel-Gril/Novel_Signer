@@ -1,7 +1,35 @@
 from decimal import Decimal
+import json
 import unittest
 
-from verify_reader_update_completion import CANDIDATE, candidate_disappearance
+from verify_reader_update_completion import CANDIDATE, candidate_disappearance, progress_after_timeout, update_timeout
+
+
+class UpdateTimeoutTests(unittest.TestCase):
+    tag = "[MNetDownloader|-12|DownloadRetryModule]"
+    filename = "fanqie_update_64_v7.4.7.32_test.apk"
+
+    def message(self, path, error=-199):
+        return "net::ERR_TTNET_APP_TIMED_OUT details=" + json.dumps({
+            "method": "GET", "net_error": error, "url": "https://example.invalid/" + path}) + "}'"
+
+    def test_only_version_and_diagnostic_fields_returned(self):
+        self.assertEqual(update_timeout(self.tag, self.message(self.filename + "?id=private")), {
+            "component": "DownloadRetryModule", "net_error": -199, "apk_version": "7.4.7.32"})
+
+    def test_unrelated_or_partial_diagnostics(self):
+        self.assertIsNone(update_timeout(self.tag, self.message("other?next=" + self.filename)))
+        self.assertIsNone(update_timeout(self.tag, self.message(self.filename, -1)))
+        self.assertIsNone(update_timeout("other", self.message(self.filename)))
+        self.assertIsNone(update_timeout(self.tag, "net::ERR_TTNET_APP_TIMED_OUT details={"))
+
+    def test_progress_ends_at_disappearance_or_size_drop(self):
+        for boundary in ({}, {CANDIDATE + ".tp": 1}):
+            rows = [(Decimal(i), {CANDIDATE + ".tp": size}) for i, size in enumerate((4, 10, 18))]
+            rows.extend([(Decimal(3), boundary), (Decimal(4), {CANDIDATE + ".tp": 100})])
+            self.assertEqual(progress_after_timeout(rows, Decimal(0)),
+                             {"first_bytes": 10, "last_bytes": 18, "increase_bytes": 8})
+        self.assertIsNone(progress_after_timeout([(Decimal(2), {}), *rows[3:]], Decimal(1)))
 
 
 class DisappearanceTests(unittest.TestCase):

@@ -4,6 +4,7 @@ from decimal import Decimal
 import json
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 
 STAMP = re.compile(r"\d+\.\d{3}")
@@ -13,6 +14,46 @@ DISABLED_NOTICE = re.compile(r"\((notify|cancel)Notification\)notification is di
 SECTIONS = {"Active", "Finalized", "Historical", "Legacy"}
 CANDIDATE = "update.apk.part"
 MILLISECOND = Decimal("0.001")
+DOWNLOADER_TAG = re.compile(r"\[MNetDownloader\|-?\d+\|(\w+)\]")
+UPDATE_APK_NAME = re.compile(r"fanqie_update_64_v([0-9]+(?:\.[0-9]+){3})_[A-Za-z0-9_-]+\.apk")
+
+
+def update_timeout(tag, message):
+    component = DOWNLOADER_TAG.fullmatch(tag)
+    if not component or "net::ERR_TTNET_APP_TIMED_OUT" not in message:
+        return None
+    _, marker, payload = message.partition("details=")
+    if not marker:
+        return None
+    try:
+        details, _ = json.JSONDecoder().raw_decode(payload.lstrip())
+        if not isinstance(details, dict) or details.get("method") != "GET" or details.get("net_error") != -199:
+            return None
+        if not isinstance(details.get("url"), str):
+            return None
+        url = urlsplit(details["url"])
+        name = UPDATE_APK_NAME.fullmatch(url.path.rsplit("/", 1)[-1])
+        if url.scheme in {"http", "https"} and url.hostname and name:
+            return {"component": component[1], "apk_version": name[1], "net_error": details["net_error"]}
+    except ValueError:
+        pass
+    return None
+
+
+def progress_after_timeout(rows, stamp):
+    first = last = None
+    for t, sizes in rows:
+        if t <= stamp:
+            continue
+        size = sizes.get(CANDIDATE + ".tp")
+        if size is None or (last is not None and size < last):
+            break
+        if first is None:
+            first = size
+        last = size
+    if first is not None:
+        return {"first_bytes": first, "last_bytes": last, "increase_bytes": last - first}
+    return None
 
 
 def polls(path):
@@ -201,15 +242,21 @@ def verify(folder):
     last_parse_by_pid = {}
     notices = []
     sign_errors = []
+    update_timeouts = []
     diagnostics = ("signature not match", "md5 not match", "downloaded file not exist", "ERR_TTNET_APP_TIMED_OUT")
-    for suffix in batch:
+    for suffix, segment in zip(batch, poll_segments):
         for t, pid, tag, msg in process_log_rows(folder / ("app" + suffix + ".log")):
             if start <= t <= end:
                 if tag == "PackageParser" and "/files/update/update.apk.part " in msg:
                     parser_times.add(t)
                     last_parse_by_pid[pid] = max(t, last_parse_by_pid.get(pid, t))
                 # Select one recording of the overlap, preserving same-millisecond entries.
-                if tag == "UpdateHelper" and (cutover is None or (t >= cutover) == (suffix == "_continued")):
+                selected = cutover is None or (t >= cutover) == (suffix == "_continued")
+                if selected and (timeout := update_timeout(tag, msg)):
+                    timeout["ms_from_start"] = int((t - start) * 1000)
+                    timeout["temporary_file_after_log"] = progress_after_timeout(segment, t)
+                    update_timeouts.append(timeout)
+                if tag == "UpdateHelper" and selected:
                     if notice := DISABLED_NOTICE.fullmatch(msg):
                         notices.append((t, pid, notice[1], int(notice[2])))
                     elif msg == "sign check error":
@@ -219,6 +266,7 @@ def verify(folder):
                         errors.add((t, tag, term))
     result = {
         "window_seconds": float(end - start),
+        "update_apk_timeouts": update_timeouts,
         "max_sample_gap_seconds": float(max_gap),
         "sample_gap_over_five_seconds": max_gap > 5,
         "empty_directory_seconds": float(rows[-1][0] - first_empty),
