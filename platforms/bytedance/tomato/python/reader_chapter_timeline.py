@@ -6,11 +6,11 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from compare_reader_chapter_logs import response_adapter
 from verify_reader_quiet_traffic import WARNING_BOX, WARNING_PIXELS, screenshot_region, verify_trial
 
 
 LINE = re.compile(r"^\s*(\d+)\.(\d{3})\s+(\d+)\s+\d+\s+[VDIWEF]\s+([^:]+?)\s*:\s?(.*)$")
-ADAPTER_PREFIX = "create Adapter for:readersaas.com.dragon.read.saas.rpc.model."
 CHAPTER_ROW_PIXELS = "e1a991f8d9d2a1af070ac46d5a219205d7df5dee72618623ac367c8b7a0c6351"
 
 
@@ -33,10 +33,9 @@ def log_events(path, pid, start, end):
                 continue
             main_lines += 1
             tag, message = row[4], row[5]
-            if tag == "BaseAdapterFactory" and message.startswith(ADAPTER_PREFIX):
-                model = message.removeprefix(ADAPTER_PREFIX)
-                if model in ("FullResponse", "BatchFullResponse"):
-                    events[model].append(ms)
+            model = response_adapter(tag, message)
+            if model:
+                events[model].append(ms)
             elif tag == "ReRankManager" and re.search(
                     r"chapterIndex\s*=\s*1\b.*chapterId\s*=\s*7400646995532055065\b", message):
                 events["chapter_2"].append(ms)
