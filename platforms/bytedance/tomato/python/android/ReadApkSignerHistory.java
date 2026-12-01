@@ -23,11 +23,13 @@ public class ReadApkSignerHistory {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length == 0) {
-            throw new IllegalArgumentException("Expected at least one APK path");
+        boolean installedData = args.length > 0 && args[0].equals("--installed-data");
+        int firstPath = installedData ? 1 : 0;
+        if (firstPath == args.length) {
+            throw new IllegalArgumentException("Expected [--installed-data] APK_PATH...");
         }
-        for (String arg : args) {
-            Path apk = Path.of(arg);
+        for (int i = firstPath; i < args.length; i++) {
+            Path apk = Path.of(args[i]);
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (InputStream input = new DigestInputStream(Files.newInputStream(apk), digest)) {
                 input.transferTo(OutputStream.nullOutputStream());
@@ -47,6 +49,15 @@ public class ReadApkSignerHistory {
                         apkHash, api, result.isVerifiedUsingV2Scheme(), result.isVerifiedUsingV3Scheme(),
                         result.isVerifiedUsingV31Scheme(), fingerprints(result.getSignerCertificates()),
                         history == null ? "none" : fingerprints(history.getCertificatesInLineage()));
+                if (installedData && history != null) {
+                    List<X509Certificate> certificates = history.getCertificatesInLineage();
+                    // Only ancestors have delegated capabilities relevant to an update.
+                    for (X509Certificate ancestor : certificates.subList(0, certificates.size() - 1)) {
+                        System.out.printf("apk=%s api=%d ancestor=%s installed_data=%b%n",
+                                apkHash, api, fingerprints(List.of(ancestor)),
+                                history.getSignerCapabilities(ancestor).hasInstalledData());
+                    }
+                }
             }
         }
     }

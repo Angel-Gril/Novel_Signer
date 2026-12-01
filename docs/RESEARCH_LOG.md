@@ -4669,6 +4669,14 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 历史校验器现从归档快照读取 10 月 31 日的 Java 采集源码和 Python 驱动，两份文件均与当时发布的摘要逐字节匹配。当前工作树已用未改动的历史证据重新通过同一套校验。
 
+### 2026-12-02 升级包签名轮换中的 installed-data 能力
+
+`Sample verified`。用 Android Build Tools 35.0.0 的 apksig 验证官方旧版归档 7.2.5.32、应用内下载的 7.4.7.32 和云手机现装 7.2.5.32 留样。分别固定 API 27、28、33，九项验签结果均与此前记录一致。本次另用 ADB 读取设备当前安装文件的 SHA-256，与现装留样 `2aebb1e9…` 一致。
+
+在 API 28 和 33 上，官方旧版和升级包的有效签名者均为 `1a5a8913…`。两份 APK 的已验证轮换链均将 `c6bbd352…` 列为祖先证书，四次读取的 `SignerCapabilities.hasInstalledData()` 均为 true。该标志属于这张祖先证书。云手机现装包使用的 `dad61dc4…` 不在升级包的轮换链内，无法依据这条链满足 Android 保留安装数据的签名条件。此结果与此前系统安装器的 -7 一致。旧独立试验只保存了应用比较函数的布尔结果；本次未采集函数入参或运行时返回值，应用内失败原因仍未确认。
+
+使用 `java --class-path <apksigner.jar> ReadApkSignerHistory.java --installed-data <APK路径...>` 可复算。采集目录为 `reader_update_lineage_20261202_020944`，`lineage.txt` 的 SHA-256 为 `1777478014b29d955aec6bd36259a3df46d5f582792d243c79119c2a49c98aa7`。省略选项时输出保持原有九行。[只读验签程序](../platforms/bytedance/tomato/python/android/ReadApkSignerHistory.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
