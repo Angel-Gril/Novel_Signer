@@ -117,13 +117,17 @@ def path_observation_times(folder):
     return start, first, last, missing, end
 
 
-def disappearance_to_notice(folder, *, marked_window=None, host_failures=None):
-    start, first, last, missing, end = path_observation_times(folder)
+def observed_failure(folder, start, end):
     in_window = [(microseconds(t), int(pid)) for t, pid, _, tag, msg in log_rows(folder / "app.log")
                  if tag == "UpdateHelper" and msg == FAILURE and start <= microseconds(t) <= end]
     if len(in_window) != 1:
         raise ValueError("expected one failure notice during path observation")
-    notice, pid = in_window[0]
+    return in_window[0]
+
+
+def disappearance_to_notice(folder, *, marked_window=None, host_failures=None):
+    start, first, last, missing, end = path_observation_times(folder)
+    notice, pid = observed_failure(folder, start, end)
     if marked_window is not None:
         begin_after, end_before = marked_window
         if not (start <= begin_after <= first and missing + 1 <= end_before <= end
@@ -134,6 +138,33 @@ def disappearance_to_notice(folder, *, marked_window=None, host_failures=None):
     # A displayed microsecond denotes a bin. The last positive check follows its
     # timestamp, and the first negative check precedes its timestamp.
     return {"lower_us": notice - (missing + 1), "upper_us": notice + 1 - last}
+
+
+def destination_samples(folder, marked_window):
+    start, first, _, missing, end = path_observation_times(folder)
+    notice, _ = observed_failure(folder, start, end)
+    lower, upper = marked_window
+    samples = []
+    previous = max(lower, first)
+    for line in (folder / "destination.txt").read_text(encoding="ascii").splitlines():
+        a, b, src, dst = line.split()
+        a, b = microseconds(a), microseconds(b)
+        if not previous <= a <= b < upper or src not in ("0", "1") or dst not in ("0", "1"):
+            raise ValueError("invalid destination sample or timestamp")
+        samples.append((a, b, src == "1", dst == "1"))
+        previous = b
+    if not any(src for _, _, src, _ in samples) or not any(a >= missing + 1 and not src for a, _, src, _ in samples):
+        raise ValueError("missing source appearance or post-removal control")
+    prior = next((row for row in reversed(samples) if row[1] < notice), None)
+    later = next((row for row in samples if row[0] > notice), None)
+    if not prior or not later:
+        raise ValueError("destination samples do not bracket the notice")
+    # Each actual file check may be anywhere within its enclosing pair of timestamps.
+    gap = max(right[1] + 1 - left[0] for left, right in zip(samples, samples[1:]))
+    return {"samples": len(samples), "source_regular_samples": sum(row[2] for row in samples),
+            "destination_regular_samples": sum(row[3] for row in samples), "max_gap_upper_us": gap,
+            "before_notice": {"regular": prior[3], "within_us": notice + 1 - prior[0]},
+            "after_notice": {"regular": later[3], "within_us": later[1] + 1 - notice}}
 
 
 def pathname_checks(folder):

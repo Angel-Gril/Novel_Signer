@@ -4751,6 +4751,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 失败通知日志晚于路径消失 1.566 至 7.354 毫秒。窗口内未观察到系统安装器活动，前后会话编号相同，三个标记齐全，原章节已恢复。客户端完成处理报告失败的具体条件仍未知。设备观察器新增参数 `--track-transfer`，在文件消失后才计算摘要。原始采集为 `reader_update_completion_20261202_041609`，`path_observer/transfer.txt` 的 SHA-256 为 `f7a21d419df9ffbd79e40b169108ca43368cb8e4a3fd1582750a5a763202178a`。用 `python verify_reader_update_completion.py <采集目录>` 可复算。[设备观察器](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-02 失败通知前后对正式升级包路径的检查
+
+`Sample verified`。从云手机现装 APK 直接读取的 `classes15.dex` 与本地分析样本 SHA-256 一致（`281913a7…`）。手动更新的完成方法在改名返回 false 时保留进入改名步骤时的成功标记，随后对目标文件计算摘要，并再次检查目标是否为普通文件。目标检查为 false 时清除成功标记，之后按取消状态区分不同消息。因此仅从改名返回值不能推出发出了失败通知。这描述的是到达上述步骤且调用正常返回的分支。
+
+在同一设备另设临时目录，以现装 APK 的 `DigestUtils.md5Hex(File)` 和 Java 的 `File.isFile()` 做对照。改名成功时，目标为三字节样本，摘要正确且目标为普通文件。改名因目标为目录而失败时，源文件仍在，目标查询依次返回 null 和 false。单独删除源文件且目标路径缺失时，目标查询同样返回 null 和 false。运行 `ObserveUpdateFileEvents <临时目录的父目录> --destination-digest`，将观察程序 DEX 和现装 APK 加到类路径即可复测。[设备对照程序](../platforms/bytedance/tomato/python/android/ObserveUpdateFileEvents.java)
+
+04:34 正常更新期间，在临时包出现及消失后的一段时间内，对源和目标分别进行普通文件检查。97 组检查中，源 `update.apk.part` 有 33 次为普通文件，目标 `update.apk` 有 0 次为普通文件。通知前 7.994 毫秒内和通知后 16.496 毫秒内各取得一次目标检查为 false 的样本。相邻两次目标检查的最大间隔保守上界为 69.561 毫秒，不能排除采样间短暂出现过正式文件。三个更新窗口标记齐全，安装器活动记录为零，前后会话编号一致，原章节已恢复。尚未记录这次客户端的改名调用或目标检查返回值。
+
+记录位于 `reader_update_completion_20261202_043401`。`path_observer/destination.txt` 的 SHA-256 为 `17b3d6c8f7f47f02714b5afb43e907da3728a19e0e2a7e5880c50cadc1627cbf`。设备脚本选项为 `--sample-destination`，运行 `python verify_reader_update_completion.py <采集目录>` 可复算。[设备观察器](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

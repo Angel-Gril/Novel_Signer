@@ -3,7 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from verify_reader_archive_parser_calls import DUPLICATE, FAILURE, disappearance_to_notice, pathname_checks, timed_archive_queries
+from verify_reader_archive_parser_calls import (
+    DUPLICATE, FAILURE, destination_samples, disappearance_to_notice, pathname_checks, timed_archive_queries,
+)
 
 
 class MarkedDisappearanceTests(unittest.TestCase):
@@ -35,6 +37,31 @@ class MarkedDisappearanceTests(unittest.TestCase):
         for host in ([(10103, 19)], [(10104, 17)], [], [(10103, 17)] * 2):
             with self.subTest(host=host), self.assertRaisesRegex(ValueError, "notices differ"):
                 self.check(host=host)
+
+    def sample_destination(self, rows):
+        (self.folder / "destination.txt").write_text("\n".join(rows))
+        return destination_samples(self.folder, (10010000, 10400000))
+
+    def test_destination_before_after_notice_and_gap_bound(self):
+        result = self.sample_destination(["10.100001 10.100010 1 0", "10.103000 10.103005 0 1",
+                                          "10.105000 10.105004 0 0"])
+        self.assertEqual(result["destination_regular_samples"], 1)
+        self.assertEqual(result["before_notice"], {"regular": True, "within_us": 1000})
+        self.assertEqual(result["after_notice"], {"regular": False, "within_us": 1006})
+        self.assertEqual(result["max_gap_upper_us"], 3005)
+
+    def test_destination_check_touching_notice_is_counted_but_cannot_order_it(self):
+        result = self.sample_destination(["10.100000 10.100001 1 0", "10.103995 10.103999 0 1",
+                                          "10.104000 10.104010 0 0"])
+        self.assertEqual(result["destination_regular_samples"], 1)
+        self.assertFalse(result["before_notice"]["regular"])
+
+    def test_destination_requires_controls_bracketing_and_ordered_samples(self):
+        for rows in (["10.100000 10.100001 0 0", "10.104000 10.104001 0 0"],
+                     ["10.100000 10.100001 1 0", "10.103000 10.103001 0 0"],
+                     ["10.100000 10.100005 1 0", "10.100004 10.100010 0 1"]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                self.sample_destination(rows)
 
 
 class PathnameChecksTests(unittest.TestCase):

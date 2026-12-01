@@ -3,7 +3,7 @@
 # --hold-file tracks an open inode; --sample-identity timestamps pathname stat calls.
 set -eu
 hold=${3:-}
-case "$hold" in ''|--hold-file|--watch-inode|--sample-identity|--track-transfer) ;; *) exit 2;; esac
+case "$hold" in ''|--hold-file|--watch-inode|--sample-identity|--track-transfer|--sample-destination) ;; *) exit 2;; esac
 cd "$1"
 candidate=/sdcard/Android/data/com.dragon.read/files/update/update.apk.part
 folder=${candidate%/*}
@@ -55,6 +55,13 @@ record_fd() {
     stat -Lc '%d %i %h %s' /proc/self/fd/0 <&4
     readlink /proc/self/fd/0 <&4
 }
+sample_destination() {
+    sample_start=$EPOCHREALTIME
+    src=0; dst=0
+    [ ! -f "$candidate" ] || src=1
+    [ ! -f "$folder/update.apk" ] || dst=1
+    printf '%s %s %s %s\n' "$sample_start" "$EPOCHREALTIME" "$src" "$dst" >> destination.txt
+}
 while [ ! -f stop ] && [ "$SECONDS" -lt 6800 ]; do
     if [ "$hold" = --track-transfer ] && [ ! -e transfer.txt ] && [ -f "$candidate.tp" ]; then
         if open_candidate < "$candidate.tp"; then
@@ -90,10 +97,19 @@ while [ ! -f stop ] && [ "$SECONDS" -lt 6800 ]; do
                 printf '%s %s %s\n' "$stat_start" "$EPOCHREALTIME" "$identity" >> pathname_stats.txt
             fi
         fi
+        if [ "$hold" = --sample-destination ]; then sample_destination; fi
         read -r -t 0.002 unused <&3 || :
     else
         if [ -n "$last" ]; then
             printf 'absent %s %s\n' "$last" "$EPOCHREALTIME" >> observations.txt
+            if [ "$hold" = --sample-destination ]; then
+                count=0
+                while [ "$count" -lt 64 ]; do
+                    sample_destination
+                    read -r -t 0.002 unused <&3 || :
+                    count=$((count+1))
+                done
+            fi
             if [ -n "$held" ]; then
                 output=descriptor.txt
                 if [ "$held" = transfer ]; then output=transfer.txt; fi

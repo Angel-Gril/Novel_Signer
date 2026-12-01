@@ -495,7 +495,7 @@ def verify(folder, notices_folder=None):
         if trial.get("device_window_readbacks"):
             result["device_window"]["main_buffer_readbacks"] = ["begin", "end", "control"]
     if trial.get("observe_update_path"):
-        from verify_reader_archive_parser_calls import disappearance_to_notice
+        from verify_reader_archive_parser_calls import destination_samples, disappearance_to_notice
 
         if not boundaries or not trial.get("device_window_readbacks"):
             raise ValueError("path comparison requires confirmed update markers")
@@ -503,6 +503,8 @@ def verify(folder, notices_folder=None):
         failures = [(int(t * 1000), pid) for t, pid, op, number in notices if op == "notify" and number == 2131832594]
         result["failure_log_minus_path_disappearance_us"] = disappearance_to_notice(
             folder / "path_observer", marked_window=marked_window, host_failures=failures)
+        if trial.get("sample_update_destination"):
+            result["update_destination"] = destination_samples(folder / "path_observer", marked_window)
     if notices_folder is not None:
         result["notification_control"] = notification_control(notices_folder, folder.name, start, end)
     return result

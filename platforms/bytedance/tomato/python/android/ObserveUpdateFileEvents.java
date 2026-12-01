@@ -1,4 +1,6 @@
+import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,7 +15,7 @@ public final class ObserveUpdateFileEvents {
         return Files.readAllLines(log, StandardCharsets.UTF_8).contains(expected);
     }
 
-    private static void run(Path parent, String operation) throws Exception {
+    private static void run(Path parent, String operation, Method md5Hex) throws Exception {
         Path dir = Files.createTempDirectory(parent, "update-event-");
         Path source = dir.resolve("update.apk.part");
         Path target = dir.resolve("update.apk");
@@ -43,6 +45,16 @@ public final class ObserveUpdateFileEvents {
 
             System.out.println(operation + " result=" + result + " source_file=" + Files.isRegularFile(source)
                     + " target_file=" + Files.isRegularFile(target));
+            if (md5Hex != null) {
+                String digest = (String) md5Hex.invoke(null, target.toFile());
+                boolean regular = target.toFile().isFile();
+                String summary = digest == null ? "null" : digest.isEmpty() ? "empty" : digest;
+                System.out.println(operation + " destination_md5=" + summary + " destination_is_file=" + regular);
+                if (regular != operation.equals("rename-success")
+                        || (regular && !"5289df737df57326fcdd22597afb1fac".equals(digest))) {
+                    throw new IOException("unexpected destination control");
+                }
+            }
             List<String> lines = Files.readAllLines(log, StandardCharsets.UTF_8);
             for (String line : lines) {
                 String[] parts = line.split("\t", -1);
@@ -65,8 +77,11 @@ public final class ObserveUpdateFileEvents {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) throw new IllegalArgumentException("expected a writable parent directory");
+        if (args.length < 1 || args.length > 2 || (args.length == 2 && !args[1].equals("--destination-digest")))
+            throw new IllegalArgumentException("expected PARENT [--destination-digest]");
         Path parent = Paths.get(args[0]).toAbsolutePath();
-        for (String op : new String[]{"rename-success", "rename-failure", "delete"}) run(parent, op);
+        Method md5Hex = args.length == 1 ? null : Class.forName("com.bytedance.common.utility.DigestUtils")
+                .getMethod("md5Hex", File.class);
+        for (String op : new String[]{"rename-success", "rename-failure", "delete"}) run(parent, op, md5Hex);
     }
 }
