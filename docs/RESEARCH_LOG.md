@@ -4535,6 +4535,19 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 云手机实测输出为 `reader_update_file_ops_20261201_210438/operations.txt`，SHA-256 为 `8f3839cde43b33b60884e1b1288648fce7039140f9275d6b48b59ccb10dc7ee4`。将对照程序编译成 DEX 后，以 `app_process /system/bin ObserveUpdateFileEvents /sdcard/Android/data/com.dragon.read/files` 运行，`CLASSPATH` 指向该 DEX。原下载的离线校验命令新增 `sign_check_errors_after_parse` 字段；对完整消息、日志标签和解析进程均作核对。[设备对照程序](../platforms/bytedance/tomato/python/android/ObserveUpdateFileEvents.java) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-01 更新组件比较函数与 Android 证书结果的独立对照
+
+`Sample verified`。在云手机 Android 13 主用户上，用一个无网络权限、独立 UID 的临时测试应用调用现装阅读器的归档签名比较函数。测试输入为现装的 7.2.5.32 和此前下载的官方 7.4.7.32。输入整包摘要分别与原记录中的 `2aebb1e9…` 和 `c2d33141…` 匹配。Android 对照值来自已安装包和归档文件的 `GET_SIGNATURES` 证书数组比较，证书与上次独立解析的记录逐项吻合。
+
+| 查询顺序 | 归档输入 | Android 证书数组相等 | 独立进程调用客户端函数的返回值 |
+| --- | --- | --- | --- |
+| 第 1、4 次 | 现装 7.2.5.32 | true | true |
+| 第 2、3 次 | 官方升级包 7.4.7.32 | false | true |
+
+另与整包摘要为 `95889d1a…` 的官方旧版归档对照，两份 7.2.5.32 的更新流程和比较函数所在 DEX 分别逐字节一致。实验后确认临时测试应用已卸载。记录位于 `reader_update_signcheck_20261201_213206/results.json`，SHA-256 为 `6186964e01574c3fb55d7274c3c82defa796b4d2efc507425c3378731c24745e`。
+
+本次独立调用没有复现比较函数对官方包返回 false 的情况。临时应用使用自己的进程和初始化状态。原先阅读器进程在下载结束时的函数返回值仍未取得；系统证书不匹配及其常规覆盖安装限制，不能单独确定那次“下载更新失败”的原因。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
