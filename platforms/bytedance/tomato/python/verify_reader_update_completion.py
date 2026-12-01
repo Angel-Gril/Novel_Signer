@@ -8,7 +8,8 @@ import re
 
 STAMP = re.compile(r"\d+\.\d{3}")
 FILE = re.compile(r"(\d+) /sdcard/Android/data/com\.dragon\.read/files/update/([^/]+)")
-LOG = re.compile(r"^\s*(\d+\.\d{3})\s+\d+\s+\d+\s+[VDIWEF]\s+([^:]+?)\s*:\s?(.*)$")
+LOG = re.compile(r"^\s*(\d+\.\d{3})\s+(\d+)\s+\d+\s+[VDIWEF]\s+([^:]+?)\s*:\s?(.*)$")
+DISABLED_NOTICE = re.compile(r"\((notify|cancel)Notification\)notification is disable, id = (\d+)")
 SECTIONS = {"Active", "Finalized", "Historical", "Legacy"}
 
 
@@ -30,13 +31,15 @@ def polls(path):
     return rows
 
 
-def log_rows(path):
-    rows = []
+def process_log_rows(path):
     for line in path.read_text(encoding="utf8", errors="replace").splitlines():
         match = LOG.match(line)
         if match:
-            rows.append((Decimal(match[1]), match[2].strip(), match[3]))
-    return rows
+            yield Decimal(match[1]), int(match[2]), match[3].strip(), match[4]
+
+
+def log_rows(path):
+    return [(t, tag, msg) for t, _, tag, msg in process_log_rows(path)]
 
 
 def sessions(path):
@@ -93,9 +96,11 @@ def verify(folder):
     first_marker = next(msg for _, tag, msg in system[0] if tag == "UpdateWindow" and msg.endswith("_begin"))
     start = marker_time(system[0], first_marker)
     last_marker = trial["marker"]
+    cutover = None
     if len(batch) > 1:
         handoff = last_marker + "_begin"
-        if marker_time(system[0], handoff) != marker_time(system[-1], handoff):
+        cutover = marker_time(system[-1], handoff)
+        if marker_time(system[0], handoff) != cutover:
             raise ValueError("system log segments do not overlap")
         if poll_segments[0][-1][0] < poll_segments[-1][0][0]:
             raise ValueError("directory samples did not overlap at handoff")
@@ -129,12 +134,19 @@ def verify(folder):
     launched_in_window = [(tag, msg) for t, tag, msg in events if start <= t <= end and launched(tag, msg)]
     errors = set()
     parser_times = set()
+    last_parse_by_pid = {}
+    notices = []
     diagnostics = ("signature not match", "md5 not match", "downloaded file not exist", "ERR_TTNET_APP_TIMED_OUT")
     for suffix in batch:
-        for t, tag, msg in log_rows(folder / ("app" + suffix + ".log")):
+        for t, pid, tag, msg in process_log_rows(folder / ("app" + suffix + ".log")):
             if start <= t <= end:
                 if tag == "PackageParser" and "/files/update/update.apk.part " in msg:
                     parser_times.add(t)
+                    last_parse_by_pid[pid] = max(t, last_parse_by_pid.get(pid, t))
+                if tag == "UpdateHelper" and (notice := DISABLED_NOTICE.fullmatch(msg)):
+                    # Select one recording of the overlap, preserving same-millisecond entries.
+                    if cutover is None or (t >= cutover) == (suffix == "_continued"):
+                        notices.append((t, pid, notice[1], int(notice[2])))
                 for term in diagnostics:
                     if term.casefold() in msg.casefold():
                         errors.add((t, tag, term))
@@ -147,6 +159,12 @@ def verify(folder):
         "activity_launch_or_resume_records": len(launched_in_window),
         "installer_activity_records": sum("packageinstaller" in msg.lower() for _, msg in launched_in_window),
         "candidate_parser_seconds": [float(t - start) for t in sorted(parser_times)],
+        "disabled_notifications_after_parse": [
+            {"pid": pid, "ms_after_parse": int((t - last_parse_by_pid[pid]) * 1000),
+             "operation": operation, "id": number}
+            for t, pid, operation, number in sorted(notices, key=lambda row: row[0])
+            if pid in last_parse_by_pid and t > last_parse_by_pid[pid]
+        ],
         "session_ids_equal_by_section": before == after,
         "sessions_before": {group: len(ids) for group, ids in before.items()},
         "sessions_after": {group: len(ids) for group, ids in after.items()},

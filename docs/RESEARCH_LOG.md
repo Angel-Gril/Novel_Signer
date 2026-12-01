@@ -4501,6 +4501,14 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 原始记录位于 `reader_update_completion_20261201_191600`。接续采集的 `app_continued.log` 摘要为 `211e4b6da8f49b9bd6df4f70b9916460e9b07c2a900762f2518cec5c8b495396`，`dir_events.txt` 摘要为 `abcaaa35b607e899fb736318098349f964ec0b6849969363066bb4c8544bbb80`。运行 `verify_reader_update_completion.py <采集目录>` 可复算各窗口、候选包解析记录、安装会话与活动对照。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-01 APK 解析后的“下载更新失败”通知
+
+`Sample verified`。对照上节同一次运行的应用日志和云手机现装 7.2.5.32 的 APK 留样。以同一 PID 对 `update.apk.part` 的最后一条 `PackageParser` 日志为零点，238 毫秒时 `UpdateHelper` 尝试发送编号 2131832596 的通知。442 毫秒时依次尝试取消 2131832596、2131832595、2131832597，443 毫秒时尝试发送 2131832594。五条日志均明确记录通知已禁用。
+
+现装 APK 的 SHA-256 与上节记录一致。其 `classes15.dex` 的 SHA-256 为 `281913a71c0d538c2c87cadf30c22040d1180fe9542fff4725dbf29b7179f8f2`。用 baksmali 2.5.2 核对 `com.ss.android.update.a0`：`S0()` 构造带 `notifyDownloadFail` 标签的通知，交给 `U0` 时使用编号 `0x7f112f12`（2131832594）。正文传给 `setContentText` 的值来自资源 `0x7f061cb6`，用 Android Build Tools 35.0.0 的 `aapt2 dump resources` 读到默认中文为“下载更新失败”。标题取应用提供的显示名称，应用上下文接口未提供时取空字符串。另两处构造点对应 2131832595（`notifyDownloadReady`）和 2131832597（`notifyUpdateAvail`）。`U0` 和取消方法分别写入与本次日志相同的发送、取消前缀。
+
+由此可确认，完整更新包落盘并被客户端解析后，更新组件尝试向用户报告失败。通知未实际展示，日志中也没有更具体的失败原因。运行 `verify_reader_update_completion.py <采集目录>` 可复算 `disabled_notifications_after_parse`；以同一进程最后一次解析的日志时间为基准，保留同一毫秒内各条记录的顺序。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
