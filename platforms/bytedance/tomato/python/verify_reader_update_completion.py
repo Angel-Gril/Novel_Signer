@@ -86,7 +86,7 @@ def log_rows(path):
     return [(t, tag, msg) for t, _, tag, msg in process_log_rows(path)]
 
 
-def held_candidate(path, start, end):
+def held_candidate(path, start, end, *, check_watch=False):
     opened, original, absent, target, checksum = path.read_text(encoding="utf8").splitlines()
     fields = r"(\d+\.\d{6}) (\d+) (\d+) (\d+) (\d+)"
     first = re.fullmatch("open " + fields, opened)
@@ -102,10 +102,32 @@ def held_candidate(path, start, end):
         raise ValueError("unexpected initial descriptor path")
     if not target.startswith("/"):
         raise ValueError("missing final descriptor path")
-    return {"links_at_open": int(first[4]), "links_after_disappearance": int(last[4]),
+    result = {"links_at_open": int(first[4]), "links_after_disappearance": int(last[4]),
             "bytes_at_open": int(first[5]), "bytes_after_disappearance": int(last[5]),
             "original_path_marked_deleted": target == original + " (deleted)",
             "sha256_after_disappearance": digest[1], "matches_prior_candidate": digest[1] == CANDIDATE_SHA256}
+    if check_watch:
+        info = path.with_name("inode_watch.info").read_text(encoding="ascii").strip()
+        watch = re.fullmatch(r"inotify wd:[0-9a-f]+ ino:([0-9a-f]+) sdev:([0-9a-f]+) mask:([0-9a-f]+)"
+                             r" ignored_mask:[0-9a-f]+(?: [^\r\n]*)?", info)
+        if not watch or int(watch[1], 16) != int(first[3]) or int(watch[3], 16) & 0xc00 != 0xc00:
+            raise ValueError("file watch registration differs from held inode or required event mask")
+        # fdinfo prints the kernel dev_t. Android stat uses Linux new_encode_dev.
+        kernel_dev = int(watch[2], 16)
+        major, minor = divmod(kernel_dev, 1 << 20)
+        stat_device = (minor & 255) | (major << 8) | ((minor >> 8) << 20)
+        if stat_device != int(first[2]):
+            raise ValueError("file watch device differs from held descriptor")
+        if path.with_name("inode_watch.err").read_bytes():
+            raise ValueError("file watch reported an error")
+        masks = []
+        for line in path.with_name("inode_events.txt").read_text(encoding="ascii").splitlines():
+            event = re.fullmatch(r"([eMDx]+)\t(/sdcard/Android/data/com\.dragon\.read/files/update/update\.apk\.part)", line)
+            if not event:
+                raise ValueError("unexpected file watch event or path")
+            masks.append(event[1])
+        result["inode_watch_events"] = masks
+    return result
 
 
 def sessions(path):
@@ -414,8 +436,9 @@ def verify(folder, notices_folder=None):
         result["download_sha256"] = match[2]
         result["matches_prior_candidate"] = match[2] == CANDIDATE_SHA256
     descriptor = folder / "path_observer" / "descriptor.txt"
-    if descriptor.exists():
-        result["held_candidate"] = held_candidate(descriptor, start, end)
+    check_watch = trial.get("watch_update_inode", False) or descriptor.with_name("inode_watch.info").exists()
+    if descriptor.exists() or check_watch:
+        result["held_candidate"] = held_candidate(descriptor, start, end, check_watch=check_watch)
     event_file = folder / "dir_events.txt"
     changes, monitor_times = [], {}
     if event_file.exists():

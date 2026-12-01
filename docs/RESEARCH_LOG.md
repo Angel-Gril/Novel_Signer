@@ -4727,6 +4727,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 目录事件记录到了升级包移入最终路径和前后对照文件的删除，缺少升级包的删除事件。执行移除的进程和引发更新失败的条件仍待确定。前后安装会话编号一致，原章节已恢复。私有采集目录为 `reader_update_completion_20261202_034413`，其中 `path_observer/observations.txt` 和 `path_observer/app.log` 的 SHA-256 分别为 `7a8ec4a2640d157a38703b8b4ccd852708884c9acf89614c20a83e9c6a8605d3` 和 `2a2b602e89e0606bc37ae4e7344dc6b2d10cef81d9cc9d79cc9181b61ba729b4`。运行 `python verify_reader_update_completion.py <采集目录>` 可复算通知日志相对路径消失的时间上下界。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-02 升级包失去最后一个链接时的文件名
+
+`Sample verified`。现装版本的普通更新完成逻辑使用 `update.apk.part` 和 `update.apk`，转为正式文件的方法调用 `File.renameTo`。失败详情有单独的事件字段，包括 `app_update/download` 的 `errorMsg` 和 `test_package_download_state` 的 `fail_reason_download`。普通 ADB 对应用外部日志文件的读取返回权限拒绝，未取得正式运行中这些字段的值。
+
+在同一台云手机的共享存储中，以三字节测试文件做两组对照。两组均保持只读描述符打开，并通过内核 fdinfo 确认监听已登记。直接删除后，描述符显示 `update.apk.part (deleted)`，监听收到属性变化、删除和监听终止。先改名再删除后，描述符显示 `update.apk (deleted)`，监听额外收到移动事件。对照原始输出位于 `reader_update_completion_20261202_035323/inode_controls.txt`。该轮正式采集保留了临时文件名和零链接数，但缺少失败通知，未通过整段校验。
+
+03:57 再次执行普通更新。内核登记的监听号对应的设备号和 inode 与只读描述符一致，掩码包含文件自身移动和删除。路径消失后链接数从 1 变为 0，描述符显示 `update.apk.part (deleted)`。仍可读取 153,523,611 字节，SHA-256 与既有升级包一致。整个窗口内文件监听未收到事件；描述符只能确定最终的文件名及链接状态，无法还原所有中间操作或识别执行者。本次失败通知日志减去路径消失时刻的区间为 −3.337 至 +5.158 毫秒，单靠本次采集无法排序。三个窗口标记完整，原章节已恢复。
+
+设备观察器新增第三参数 `--watch-inode`。对私有采集 `reader_update_completion_20261202_035705` 运行 `python verify_reader_update_completion.py <采集目录>` 可复算。`path_observer/descriptor.txt` 的 SHA-256 为 `02bb4e87921140261f529fd0b7ffdfa32deb71f2c4099ef85e1e165d776eeb41`。[观察器](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

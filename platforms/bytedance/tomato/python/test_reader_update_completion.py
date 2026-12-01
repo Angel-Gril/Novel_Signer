@@ -117,6 +117,34 @@ class HeldCandidateTests(unittest.TestCase):
         self.assertTrue(result["original_path_marked_deleted"])
         self.assertFalse(result["matches_prior_candidate"])
 
+    def test_file_watch_requires_matching_registration_and_valid_events(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            record = folder / "descriptor.txt"
+            record.write_text("\n".join(["open 10.020000 7 13 1 4", self.original,
+                "absent 10.030000 7 13 0 4", self.original + " (deleted)", "1" * 64 + "  -"]))
+            (folder / "inode_watch.err").write_bytes(b"")
+            for ino, dev, mask, row, valid in [
+                ("d", "7", "ec04", "e\t" + self.original, True),
+                ("d", "7", "c00", "", True),
+                ("e", "7", "ec04", "", False),
+                ("d", "8", "ec04", "", False),
+                ("d", "7", "400", "", False),
+                ("d", "7", "800", "", False),
+                ("d", "7", "ec04", "o\t" + self.original, False),
+                ("d", "7", "ec04", "M\t" + self.original + ".other", False),
+            ]:
+                with self.subTest(ino=ino, dev=dev, mask=mask, row=row):
+                    info = f"inotify wd:1 ino:{ino} sdev:{dev} mask:{mask} ignored_mask:0"
+                    (folder / "inode_watch.info").write_text(info)
+                    (folder / "inode_events.txt").write_text(row)
+                    if valid:
+                        result = held_candidate(record, Decimal(10), Decimal(11), check_watch=True)
+                        self.assertEqual(result["inode_watch_events"], ["e"] if row else [])
+                    else:
+                        with self.assertRaises(ValueError):
+                            held_candidate(record, Decimal(10), Decimal(11), check_watch=True)
+
     def test_rename_retains_link(self):
         result = self.observe("7 13 1 4", self.original + ".other")
         self.assertEqual(result["links_after_disappearance"], 1)

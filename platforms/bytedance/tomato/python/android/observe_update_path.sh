@@ -3,7 +3,7 @@
 # --hold-file tracks an open inode; --sample-identity timestamps pathname stat calls.
 set -eu
 hold=${3:-}
-case "$hold" in ''|--hold-file|--sample-identity) ;; *) exit 2;; esac
+case "$hold" in ''|--hold-file|--watch-inode|--sample-identity) ;; *) exit 2;; esac
 cd "$1"
 candidate=/sdcard/Android/data/com.dragon.read/files/update/update.apk.part
 folder=${candidate%/*}
@@ -12,9 +12,11 @@ test ! -f "$candidate"
 control=$(mktemp -d /sdcard/Download/update-watch.XXXXXX)
 watch=
 logger=
+inode_watch=
 cleanup() {
     if [ -n "$watch" ]; then kill "$watch" 2>/dev/null || :; fi
     if [ -n "$logger" ]; then kill "$logger" 2>/dev/null || :; fi
+    if [ -n "$inode_watch" ]; then kill "$inode_watch" 2>/dev/null || :; fi
     wait || :
     rm -f "$control/ready" "$control/done"
     rmdir "$control"
@@ -57,12 +59,20 @@ while [ ! -f stop ] && [ "$SECONDS" -lt 6800 ]; do
     if [ -f "$candidate" ]; then
         if [ -z "$last" ]; then
             printf 'seen %s\n' "$before" >> observations.txt
-            if [ "$hold" = --hold-file ] && open_candidate < "$candidate"; then
+            if { [ "$hold" = --hold-file ] || [ "$hold" = --watch-inode ]; } && open_candidate < "$candidate"; then
                 held=yes
                 record_fd open >> descriptor.txt
+                if [ "$hold" = --watch-inode ]; then
+                    toybox inotifyd - "$candidate:eMDuox" > inode_events.txt 2>inode_watch.err &
+                    inode_watch=$!
+                fi
             fi
         fi
         last=$before
+        if [ -n "$inode_watch" ] && [ ! -s inode_watch.info ]; then
+            # This is the kernel watch registration, including the inode in hex.
+            grep -h '^inotify wd:' /proc/"$inode_watch"/fdinfo/* > inode_watch.info 2>/dev/null || :
+        fi
         if [ "$hold" = --sample-identity ]; then
             stat_start=$EPOCHREALTIME
             if identity=$(stat -Lc '%d %i %h %s' "$candidate" 2>/dev/null); then
