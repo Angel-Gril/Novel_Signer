@@ -4439,6 +4439,26 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 另有两次尝试在点击前停止，分别因设备不接受日志配置名和启动时存在多个同名 PID。驱动现按系统记录的前台活动实例消解 PID 歧义。一次 24 秒试采完成选章，但 Perfetto 缺少结束标记，未计入本表。完整跟踪保存在 `reader_perfetto_chapter_20261201_173336/chapter.pftrace`，设备和主机计算的 SHA-256 均为 `a1f4701eaaba3bffa48ef5512620acdf7767a8cd0e620c6e91986e52138a08c7`。校验器使用 Python 包 `perfetto==0.16.0` 的 Android 帧事件定义，可运行 `verify_reader_perfetto_chapter.py <采集目录>` 复算。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_perfetto_chapter.py)
 
+### 2026-12-01 云手机 Perfetto 的标记与调度事件对照
+
+`Sample verified`。为解释上节缺少 ftrace 包，在同一台 Android 13 云手机主用户上单独运行 shell 对照。每次均确认 Perfetto 已启动，用两条 Android 日志标记操作区间，向 tracefs 写入带唯一名称的起始标记和结束标记，在两次写入之间休眠四次。每组两次写入都返回成功，采集中 `tracing_on` 和 `options/markers` 均为 1。两组复测均在 10 秒采集中分段写文件，结束后所查的 tracefs 开关恢复至采集前的值。
+
+| 采集配置 | shell 自愿切换计数增量 | 整份跟踪中命名标记数 | 整份跟踪调度事件数 | 两条日志标记间的调度事件数 |
+| --- | ---: | ---: | ---: | ---: |
+| 仅请求 print | 9 | 0 | 0 | 0 |
+| 请求 print 和 sched_switch | 9 | 0 | 25,052 | 1,860 |
+| 再次仅请求 print，并记录 shell 所在 CPU | 10 | 0 | 0 | 0 |
+
+第二组的操作窗口约为 708 毫秒。1,860 条调度事件中没有一条的切出或切入 PID 与测试 shell 的 PID 相同。独立补采中，`/proc/<shell-pid>/status` 的允许 CPU 为 220–223，同一进程在标记操作前后的 `stat` 读数分别为 222、223。Perfetto 的 ftrace 每 CPU 统计只列出 0–3。尚未建立两套编号的映射，也未确定标记缺失的具体原因。三份正式跟踪的缓冲区覆盖数均为零，每份跟踪的最终统计均报告丢弃 2 个数据块。
+
+正式调度跟踪中，按事件包的 CPU 编号 0、1、2、3 分组各有 1,656、286、19,394、3,716 条切换事件。各组 PID 0 的线程名分别为 `swapper/0`、`swapper/1`、`swapper/2`、`swapper/3`。校验器逐条检查实时时钟与开机时钟的偏移范围，正式样本的偏移跨度为 260 纳秒，没有事件因这段偏差而改变窗口归属。
+
+18:04 的独立 ADB 采样在同一个 shell 中读取系统和进程信息。sysfs 的 `cpu/online` 和 `cpu/present` 都返回 `0-3`，`getconf _NPROCESSORS_ONLN` 返回 4。`/proc/$$/status` 的 `Cpus_allowed_list` 是 `220-223`，`/proc/$$/stat` 的第 39 项为 220。tracefs 的 `per_cpu` 下可以看到这两组编号的目录。此次采样确认了同一时刻系统和进程显示的编号范围不同，目录可见性不足以确定 Perfetto 读取了哪些目录。主机记录为 `ftrace_cpu_view_20261201_180456/cpu_view.txt`，SHA-256 为 `0484f256e201123c7240a956d8f73cf4d4569323dae112247e3330eaa0fc2327`。
+
+首次试采沿用 2 MiB 调度环形缓冲区，发生 12 次块覆盖；最早保留下来的调度事件已在开始标记后 2.165 秒，超出约 0.712 秒的操作区间，故未用于表中窗口计数。这些结果说明云手机可以产出内核调度事件，但上节没有 ftrace 切片这一现象无法证明阅读器没有执行相应操作，也无法据此补出章节响应码。
+
+两组正式对照保存在 `ftrace_control_20261201_175330/{print,switch}`，补采在 `ftrace_control_20261201_175638/print`。对应跟踪文件 SHA-256 依次为 `45f002132fe2cc72f21a7d1c56bbee0ecfaff0e43407a25e72d1ff842849a545`、`3a11d4c767c8b4eadd468bd407d92a14a3cdadf88a28b87dc1bb27dc3335f799` 及 `035530bd6b48bd1ce1fe0f981bcc4a4e89c253c48dd64f93582e03c5d1a63849`。使用 `perfetto==0.16.0` 运行 `verify_ftrace_control.py <采集子目录...>` 可核对设备文件摘要、控制区间、调度计数、覆盖情况及标记。[离线校验器](../platforms/bytedance/tomato/python/verify_ftrace_control.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
