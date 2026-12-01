@@ -66,24 +66,34 @@ def verify_control(folder):
     return counts
 
 
-def reader_failures(path):
+def parser_events(path):
     pending = {}
-    groups = defaultdict(int)
-    failures = []
-    for _, pid, tid, tag, message in log_rows(path):
+    for stamp, pid, tid, tag, message in log_rows(path):
         key = pid, tid
         if tag == "PackageParser":
             hit = warning(message, READER_PATH)
             previous = pending.pop(key, None)
             if hit == (17, None):
-                pending[key] = hit
-            elif hit and hit[0] == 69 and previous == (17, None):
-                pending[key] = hit
-            elif hit and hit[0] == 840 and previous == (69, hit[1]):
-                groups[pid] += 1
+                pending[key] = (stamp, hit)
+            elif hit and previous:
+                first, prior_hit = previous
+                if hit[0] == 69 and prior_hit == (17, None):
+                    pending[key] = (first, hit)
+                elif hit[0] == 840 and prior_hit == (69, hit[1]):
+                    yield "group", pid, tid, first, stamp
         elif tag == "UpdateHelper" and message == FAILURE:
-            failures.append(groups.pop(pid, 0))
             pending = {key: hit for key, hit in pending.items() if key[0] != pid}
+            yield "failure", pid, tid, stamp, stamp
+
+
+def reader_failures(path):
+    groups = defaultdict(int)
+    failures = []
+    for event, pid, _, _, _ in parser_events(path):
+        if event == "group":
+            groups[pid] += 1
+        else:
+            failures.append(groups.pop(pid, 0))
     return failures
 
 
@@ -114,6 +124,48 @@ def disappearance_to_notice(folder):
     return {"lower_us": in_window[0] - (missing + 1), "upper_us": in_window[0] + 1 - last}
 
 
+def pathname_checks(folder):
+    start = microseconds((folder / "ready").read_text().strip())
+    stop = microseconds((folder / "done").read_text().strip())
+    samples = []
+    previous_end = start
+    for line in (folder / "pathname_stats.txt").read_text().splitlines():
+        begin, end, device, inode, links, size = line.split()
+        a, b = microseconds(begin), microseconds(end)
+        if not previous_end <= a <= b <= stop:
+            raise ValueError("unordered pathname stat timestamps")
+        identity = tuple(map(int, (device, inode, links, size)))
+        if min(identity) < 0 or identity[2] == 0:
+            raise ValueError("invalid linked pathname identity")
+        samples.append((a, b, identity))
+        previous_end = b
+    if not samples:
+        raise ValueError("missing pathname stat observations")
+    events = [row for row in parser_events(folder / "app.log") if start <= microseconds(row[3])
+              <= microseconds(row[4]) <= stop]
+    notices = [(pid, microseconds(last)) for kind, pid, _, _, last in events if kind == "failure"]
+    if len(notices) != 1:
+        raise ValueError("expected one failure in pathname observation window")
+    failure_pid, notice = notices[0]
+    samples = [s for s in samples if s[1] < notice]
+    groups = []
+    for kind, pid, _, first, last in events:
+        begin, end = microseconds(first), microseconds(last)
+        if kind != "group" or pid != failure_pid or end >= notice:
+            continue
+        # Strict comparisons exclude same-microsecond and overlapping stat calls.
+        prior = next((s for s in reversed(samples) if s[1] < begin), None)
+        later = next((s for s in samples if s[0] > end), None)
+        groups.append({
+            "prior_stat_within_us": begin + 1 - prior[0] if prior else None,
+            "next_stat_within_us": later[1] + 1 - end if later else None,
+            "matching_device_inode_links_size": prior[2] == later[2] if prior and later else None,
+            "next_stat_bytes": later[2][3] if later else None,
+            "last_stat_at_least_us_after_group": samples[-1][0] - (end + 1) if later else None,
+        })
+    return {"successful_stats_before_notice": len(samples), "warning_groups": groups}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("control", type=Path)
@@ -125,4 +177,6 @@ if __name__ == "__main__":
               "recorded_groups_before_failure": [reader_failures(p) for p in args.reader_logs]}
     if args.path_observer:
         report["notice_minus_disappearance"] = disappearance_to_notice(args.path_observer)
+        if (args.path_observer / "pathname_stats.txt").exists():
+            report["pathname_checks"] = pathname_checks(args.path_observer)
     print(json.dumps(report, indent=2))

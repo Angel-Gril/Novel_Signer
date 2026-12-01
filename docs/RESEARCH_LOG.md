@@ -4703,6 +4703,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 更新窗口位于 `reader_update_completion_20261202_024532`。配套独立查询记录位于 `reader_after_removal_20261202_024322`，`control.txt` 和 `watch.txt` 的 SHA-256 分别为 `1fd1094d5a246f668e72cd919bb0ae621914bcfa07a48b255429ab900f9174e2`、`a247e7f39cbcf3ec006a5528930b651686883df309f2b6c6d11c2a0dd2fc737d`。编译设备观察程序后，以 `app_process` 运行 `ObserveArchiveAfterRemoval control <临时副本的绝对路径>`，在输出 `opened` 后移除副本；以 `watch` 模式运行时，在路径尚不存在时启动，待 `ready` 后从阅读器启动更新。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveArchiveAfterRemoval.java)
 
+### 2026-12-02 第二组 APK 解析警告前后的路径采样
+
+`Sample verified`。在云手机上再次从阅读器启动更新。观察器在最终路径 `update.apk.part` 可见期间记录成功 `stat` 调用的起止时间、设备号、inode、链接数和字节数。两路应用日志均在本次失败通知前捕获到两组完整的清单解析警告，组内行号依次为 17、69、840，两组均来自同一线程。26 次路径采样全部读到同一设备号和 inode，链接数均为 1，大小均为 153,523,611 字节。
+
+以设备微秒时钟对齐，第二组第一条警告之前的 19.693 毫秒内有一次成功采样；该组最后一条警告之后的 30.840 毫秒内又有一次成功采样。最后一次成功采样至少晚于该组最后一条警告 525.145 毫秒。计算只使用整个调用区间落在警告一侧的采样，并计入微秒截断。第一组之前缺少成功采样。两组警告是解析器的运行记录，均未提供解析 API 的返回值。离散采样也不能确定采样间每个瞬间的路径状态。
+
+此次消失区间与失败通知日志重叠，两者先后仍无法由本轮确定。系统日志缺少更新开始和结束标记，未通过完整窗口校验。安装会话的前后快照逐字节相同，原章节已恢复。原始采集为 `reader_update_completion_20261202_025235`，`path_observer/pathname_stats.txt` 的 SHA-256 为 `21ac962806dc61026842772f26d4f17c7d8cbd15b8e17f8541794d9fb6751978`。
+
+设备观察脚本支持第三参数 `--sample-identity`。按前述命令向校验器传入 `--path-observer` 即可复算逐组的路径采样。四项边界回归覆盖时间截断与采样重叠、inode 替换和跨线程日志，11 份现有应用日志的警告组计数与修改前一致。[设备观察脚本](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_archive_parser_calls.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

@@ -1,9 +1,9 @@
 #!/system/bin/sh
 # Run in a private shell-owned work directory. Create "stop" there to finish.
-# Optional third argument --hold-file records the lifetime of the open inode.
+# --hold-file tracks an open inode; --sample-identity timestamps pathname stat calls.
 set -eu
 hold=${3:-}
-case "$hold" in ''|--hold-file) ;; *) exit 2;; esac
+case "$hold" in ''|--hold-file|--sample-identity) ;; *) exit 2;; esac
 cd "$1"
 candidate=/sdcard/Android/data/com.dragon.read/files/update/update.apk.part
 folder=${candidate%/*}
@@ -63,6 +63,12 @@ while [ ! -f stop ] && [ "$SECONDS" -lt 6800 ]; do
             fi
         fi
         last=$before
+        if [ "$hold" = --sample-identity ]; then
+            stat_start=$EPOCHREALTIME
+            if identity=$(stat -Lc '%d %i %h %s' "$candidate" 2>/dev/null); then
+                printf '%s %s %s\n' "$stat_start" "$EPOCHREALTIME" "$identity" >> pathname_stats.txt
+            fi
+        fi
         read -r -t 0.002 unused <&3 || :
     else
         if [ -n "$last" ]; then
