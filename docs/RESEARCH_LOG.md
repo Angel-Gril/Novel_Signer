@@ -4653,6 +4653,22 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 采集目录为 `reader_update_completion_20261202_012340`，其中 `path_observer/descriptor.txt` 与 `fd_control.txt` 的 SHA-256 分别为 `0b3ccc570ece23b9d01f18bf306307604bb2b48a5d7d8ed0c6970dceaf797615`、`67b4996ca77d96933aee6ef023716a13fa1c4b857c5253e587cdb929e3835901`。设备观察脚本以第三参数 `--hold-file` 启用本次观测，离线命令 `verify_reader_update_completion.py <采集目录>` 可复算 `held_candidate`。[观察脚本](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-02 两种 Android 上下文查询现装包与升级包的签名
+
+`Sample verified`。在同一台 Android 13 云手机的独立 shell 进程内，用系统上下文（包名 `android`）和同进程的阅读器包上下文（包名 `com.dragon.read`）分别查询显式指定的 `com.dragon.read`。对照输入为现装 7.2.5.32 的安装文件和应用内下载的 7.4.7.32。两者整包摘要与此前留样一致。两种上下文对同一样本返回的旧接口证书、当前签名者、归档轮换历史和下表结果逐字段相同。
+
+| 交给 Android 查询的证书 | SHA-256 前缀 | 现装包是否识别该证书（X.509 原始字节 / SHA-256） |
+| --- | --- | --- |
+| 现装包当前证书 | `dad61dc4` | true / true |
+| 升级包当前证书 | `1a5a8913` | false / false |
+| 升级包轮换历史中的旧证书 | `c6bbd352` | false / false |
+
+旧接口 `GET_SIGNATURES` 对升级包返回 `c6bbd352`，现代接口对该包返回当前证书 `1a5a8913`，以及按旧、新排序的两张历史证书。仅切换本实验的查询上下文，未能解释此前阅读器比较函数在独立进程中返回 true 的原因。此次实验全程调用系统包管理器，没有运行阅读器的比较函数，也未取得其在实际更新时的入参、返回值或失败原因。
+
+新增命令 `--signing-contexts <设备上的归档路径>`，要求 Android API 28 或更高版本，且归档对应的应用已安装。样本运行记录位于 `reader_signing_contexts_20261202_014136`，`installed.json` 和 `update.json` 的 SHA-256 分别为 `b4813f16926278a1315be0a81ba99566b81b4323b1da6e180970892e81100e20`、`f772615c157934b8afec483b50d85840a4173a5a7d17fcaaa5488e3009e5745f`。现有 `--package` 和 `--archive` 均已实机复测。10 月 31 日历史证据与采集源码绑定，在原始提交 `b46c56c` 上通过了离线校验和三个反例检查。[设备采集命令](../platforms/bytedance/tomato/python/capture_vm9_package_identity_android_20261031.py)
+
+历史校验器现从归档快照读取 10 月 31 日的 Java 采集源码和 Python 驱动，两份文件均与当时发布的摘要逐字节匹配。当前工作树已用未改动的历史证据重新通过同一套校验。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

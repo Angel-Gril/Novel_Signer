@@ -152,3 +152,4 @@ platforms/bytedance/tomato/evidence/vm9_native_171_post_crc_json_string_dynamic_
 platforms/bytedance/tomato/python/verify_vm9_native_171_post_json_numeric_string_dynamic_20261125.py text eol=lf
 platforms/bytedance/tomato/evidence/vm9_native_171_post_json_numeric_string_dynamic_20261125.json -text
 platforms/bytedance/tomato/python/android/observe_update_path.sh text eol=lf
+platforms/bytedance/tomato/evidence/vm9_package_identity_control_20261031_sources/** text eol=lf

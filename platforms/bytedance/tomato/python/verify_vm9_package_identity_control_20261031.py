@@ -14,6 +14,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).parents[1]
 EVIDENCE = ROOT / "evidence/vm9_package_identity_control_20261031.json"
+CAPTURE_SOURCES = EVIDENCE.with_name(EVIDENCE.stem + "_sources")
 OFFICIAL_APK = "95889d1a1ad0b11ed2451eedf0389516e1382640182026e82eb515e04fbc04fd"
 CONTROL_APK = "125f9633912e3e150afb8513bbba5c0161361b643378ef6e45fbc9aa383d3d20"
 LEGACY_CERT = "c6bbd352ee9ccfbdec729ba9260d5fd8a48ca163379ff2c0d741dd2ec2bfd0d9"
@@ -45,7 +46,7 @@ def verify(record: dict) -> dict:
             expected_history += row["current_signers"]
         assert row["signing_history"] == expected_history
         assert row["debuggable"] is False and row["target_process_instrumented"] is False
-        assert row["probe_source_sha256"] == digest(ROOT / "python/android/Vm9PackageIdentity.java")
+        assert row["probe_source_sha256"] == digest(CAPTURE_SOURCES / "android/Vm9PackageIdentity.java")
     system = record["system_package_observations"]["android"]
     assert system == {
         "event": "package_identity",
@@ -59,7 +60,7 @@ def verify(record: dict) -> dict:
         "current_signers": [{"length": 1057, "sha256": "c3916f312e2cffe031498137ea9e9f6693902af5dde9ecf720f43adbe34a6c4d"}],
         "signing_history": [{"length": 1057, "sha256": "c3916f312e2cffe031498137ea9e9f6693902af5dde9ecf720f43adbe34a6c4d"}],
         "target_process_instrumented": False,
-        "probe_source_sha256": digest(ROOT / "python/android/Vm9PackageIdentity.java"),
+        "probe_source_sha256": digest(CAPTURE_SOURCES / "android/Vm9PackageIdentity.java"),
     }
     comparison = record["archive_comparison"]
     assert comparison["original_entry_count"] == comparison["resigned_entry_count"] == 21771
@@ -91,7 +92,7 @@ def verify(record: dict) -> dict:
     assert checks["device_temporary_dex_cleaned"]
     assert checks["before_temp_count"] == checks["after_temp_count"] == 0
     assert checks["driver_source_sha256"] == digest(
-        ROOT / "python/capture_vm9_package_identity_android_20261031.py")
+        CAPTURE_SOURCES / "capture_vm9_package_identity_android_20261031.py")
     for row in record["local_visual_observations"].values():
         assert row["visually_reviewed"] is True
         assert re.fullmatch(r"[0-9a-f]{64}", row["screen_sha256"])
