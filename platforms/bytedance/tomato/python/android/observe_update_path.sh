@@ -3,12 +3,13 @@
 # --hold-file tracks an open inode; --sample-identity timestamps pathname stat calls.
 set -eu
 hold=${3:-}
-case "$hold" in ''|--hold-file|--watch-inode|--sample-identity) ;; *) exit 2;; esac
+case "$hold" in ''|--hold-file|--watch-inode|--sample-identity|--track-transfer) ;; *) exit 2;; esac
 cd "$1"
 candidate=/sdcard/Android/data/com.dragon.read/files/update/update.apk.part
 folder=${candidate%/*}
 test -d "$folder"
 test ! -f "$candidate"
+if [ "$hold" = --track-transfer ]; then test ! -e "$candidate.tp"; fi
 control=$(mktemp -d /sdcard/Download/update-watch.XXXXXX)
 watch=
 logger=
@@ -55,10 +56,20 @@ record_fd() {
     readlink /proc/self/fd/0 <&4
 }
 while [ ! -f stop ] && [ "$SECONDS" -lt 6800 ]; do
+    if [ "$hold" = --track-transfer ] && [ ! -e transfer.txt ] && [ -f "$candidate.tp" ]; then
+        if open_candidate < "$candidate.tp"; then
+            held=transfer
+            record_fd downloading > transfer.txt
+        fi
+    fi
     before=$EPOCHREALTIME
     if [ -f "$candidate" ]; then
         if [ -z "$last" ]; then
             printf 'seen %s\n' "$before" >> observations.txt
+            if [ "$held" = transfer ]; then
+                record_fd candidate >> transfer.txt
+                stat -Lc 'pathname %d %i %h %s' "$candidate" >> transfer.txt
+            fi
             if { [ "$hold" = --hold-file ] || [ "$hold" = --watch-inode ]; } && open_candidate < "$candidate"; then
                 held=yes
                 record_fd open >> descriptor.txt
@@ -84,8 +95,10 @@ while [ ! -f stop ] && [ "$SECONDS" -lt 6800 ]; do
         if [ -n "$last" ]; then
             printf 'absent %s %s\n' "$last" "$EPOCHREALTIME" >> observations.txt
             if [ -n "$held" ]; then
-                record_fd absent >> descriptor.txt
-                sha256sum <&4 >> descriptor.txt
+                output=descriptor.txt
+                if [ "$held" = transfer ]; then output=transfer.txt; fi
+                record_fd absent >> "$output"
+                sha256sum <&4 >> "$output"
                 exec 4<&-
                 held=
             fi

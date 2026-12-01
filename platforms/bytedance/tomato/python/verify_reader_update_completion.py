@@ -148,6 +148,38 @@ def sessions(path):
     return {section: sorted(ids) for section, ids in result.items()}
 
 
+def transfer_identity(path, start, end, timeout_times):
+    downloading, temp, named, held_name, pathname, absent, final_name, checksum = path.read_text().splitlines()
+    stats = []
+    stamps = []
+    for phase, row in (("downloading", downloading), ("candidate", named), ("absent", absent)):
+        m = re.fullmatch(phase + r" (\d+\.\d{6}) (\d+) (\d+) (\d+) (\d+)", row)
+        if not m:
+            raise ValueError("incomplete transfer descriptor record")
+        stamps.append(Decimal(m[1]))
+        stats.append(tuple(map(int, m.group(2, 3, 4, 5))))
+    first, candidate, last = stats
+    if not (start <= stamps[0] < stamps[1] < stamps[2] < end):
+        raise ValueError("transfer observations outside marked window or out of order")
+    if first[:2] != candidate[:2] or first[:2] != last[:2]:
+        raise ValueError("held download descriptor changed identity")
+    named_stat = re.fullmatch(r"pathname (\d+) (\d+) (\d+) (\d+)", pathname)
+    digest = re.fullmatch(r"([0-9a-f]{64})  -", checksum)
+    if not named_stat or not digest or not re.fullmatch(
+            r"/(?:sdcard|storage/emulated/0)/Android/data/com\.dragon\.read/files/update/update\.apk\.part\.tp", temp):
+        raise ValueError("incomplete download path, stat or checksum")
+    final = temp.removesuffix(".tp")
+    named_identity = tuple(map(int, named_stat.groups()))
+    return {"candidate_is_held_download": named_identity[:2] == first[:2],
+            "held_name_was_candidate": held_name == final,
+            "final_name_was_deleted_candidate": final_name == final + " (deleted)",
+            "bytes_at_open": first[3], "held_bytes_at_candidate": candidate[3], "candidate_bytes": named_identity[3],
+            "held_bytes_after_removal": last[3], "links_after_removal": last[2],
+            "held_digest_matches_reference_apk": digest[1] == CANDIDATE_SHA256,
+            "update_timeouts_between_open_and_candidate": sum(
+                stamps[0] + Decimal("0.000001") <= t and t + MILLISECOND <= stamps[1] for t in timeout_times)}
+
+
 def marker_time(rows, name):
     times = [t for t, tag, msg in rows if tag == "UpdateWindow" and msg == name]
     if len(times) != 1:
@@ -378,6 +410,7 @@ def verify(folder, notices_folder=None):
     notices = []
     sign_errors = []
     update_timeouts = []
+    timeout_times = []
     diagnostics = ("signature not match", "md5 not match", "downloaded file not exist", "ERR_TTNET_APP_TIMED_OUT")
     for suffix, segment in zip(batch, poll_segments):
         for t, pid, tag, msg in process_log_rows(folder / ("app" + suffix + ".log")):
@@ -391,6 +424,8 @@ def verify(folder, notices_folder=None):
                     timeout["ms_from_start"] = int((t - start) * 1000)
                     timeout["temporary_file_after_log"] = progress_after_timeout(segment, t)
                     update_timeouts.append(timeout)
+                    if timeout["apk_version"] == "7.4.7.32":
+                        timeout_times.append(t)
                 if tag == "UpdateHelper" and selected:
                     if notice := DISABLED_NOTICE.fullmatch(msg):
                         notices.append((t, pid, notice[1], int(notice[2])))
@@ -439,6 +474,11 @@ def verify(folder, notices_folder=None):
     check_watch = trial.get("watch_update_inode", False) or descriptor.with_name("inode_watch.info").exists()
     if descriptor.exists() or check_watch:
         result["held_candidate"] = held_candidate(descriptor, start, end, check_watch=check_watch)
+    if trial.get("track_update_transfer"):
+        if not boundaries or not trial.get("device_window_readbacks"):
+            raise ValueError("transfer capture requires confirmed update markers")
+        result["download_transfer"] = transfer_identity(
+            descriptor.with_name("transfer.txt"), boundaries["begin"][1], boundaries["end"][0], timeout_times)
     event_file = folder / "dir_events.txt"
     changes, monitor_times = [], {}
     if event_file.exists():

@@ -4745,6 +4745,12 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 本次失败通知日志晚于路径消失 7.429 至 9.775 毫秒。更新窗口的三个标记均核对通过，前后安装会话编号相同，原章节已恢复。原始运行目录为 `reader_update_completion_20261202_040738`。用 `ObserveArchiveAfterRemoval sample <升级包绝对路径>` 启动观察器后执行更新，将其输出传给现有校验器的 `--timed-queries`，并用 `--path-observer` 指定同次采集的路径观察目录。此次 `reader_archive_timed_20261202_040649/observer.txt` 的 SHA-256 为 `0ca96ccae21bb663521ff838f81dc387306003788a6b23a001433903e56469e0`。[设备观察器](../platforms/bytedance/tomato/python/android/ObserveArchiveAfterRemoval.java) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_archive_parser_calls.py)
 
+### 2026-12-02 超时日志前后的临时下载文件与完整升级包
+
+`Sample verified`。再次从云手机阅读器发起正常更新，设备观察器在 `update.apk.part.tp` 只有 15,484 字节时以只读方式打开它，持续持有同一描述符。在打开文件和采到 `update.apk.part` 之间，记录了五条与 7.4.7.32 升级包 GET 请求对应的超时日志；不同组件可以记录同一次超时。最终路径和打开的描述符指向同一设备号和 inode，均为 153,523,611 字节。路径消失后链接数为零，描述符显示 `update.apk.part (deleted)`，从该描述符读取的 SHA-256 与既有完整升级包相同。本次更新在多条超时日志后取得了完整文件。
+
+失败通知日志晚于路径消失 1.566 至 7.354 毫秒。窗口内未观察到系统安装器活动，前后会话编号相同，三个标记齐全，原章节已恢复。客户端完成处理报告失败的具体条件仍未知。设备观察器新增参数 `--track-transfer`，在文件消失后才计算摘要。原始采集为 `reader_update_completion_20261202_041609`，`path_observer/transfer.txt` 的 SHA-256 为 `f7a21d419df9ffbd79e40b169108ca43368cb8e4a3fd1582750a5a763202178a`。用 `python verify_reader_update_completion.py <采集目录>` 可复算。[设备观察器](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

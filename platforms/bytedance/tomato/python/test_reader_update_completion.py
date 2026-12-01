@@ -6,8 +6,32 @@ import unittest
 from unittest.mock import Mock
 
 from verify_reader_update_completion import (
-    CANDIDATE, candidate_disappearance, device_window, held_candidate, progress_after_timeout, update_timeout,
+    CANDIDATE, candidate_disappearance, device_window, held_candidate, progress_after_timeout, transfer_identity, update_timeout,
 )
+
+
+class TransferIdentityTests(unittest.TestCase):
+    def capture(self, path_stat="pathname 3 17 1 120", absent="absent 11.200000 3 17 0 120"):
+        base = "/sdcard/Android/data/com.dragon.read/files/update/update.apk.part"
+        record = Mock()
+        record.read_text.return_value = "\n".join([
+            "downloading 10.000000 3 17 1 0", base + ".tp", "candidate 11.001000 3 17 1 120",
+            base, path_stat, absent, base + " (deleted)", "2" * 64 + "  -",
+        ])
+        return transfer_identity(record, Decimal(9), Decimal(12),
+                                 list(map(Decimal, ["10.000", "10.001", "11.000", "11.001"])))
+
+    def test_transfer_and_timeout_precision(self):
+        result = self.capture()
+        self.assertTrue(result["candidate_is_held_download"])
+        self.assertEqual(result["update_timeouts_between_open_and_candidate"], 2)
+        self.assertFalse(result["held_digest_matches_reference_apk"])
+
+    def test_replaced_path_and_inconsistent_descriptor(self):
+        self.assertFalse(self.capture("pathname 3 18 1 120")["candidate_is_held_download"])
+        for bad in ("absent 11.200000 3 18 0 120", "absent 12.020000 3 17 0 120"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.capture(absent=bad)
 
 
 class DeviceWindowTests(unittest.TestCase):
