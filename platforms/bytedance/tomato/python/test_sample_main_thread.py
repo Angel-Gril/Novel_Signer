@@ -30,14 +30,14 @@ class MainThreadSamples(unittest.TestCase):
         (self.task / "schedstat").write_bytes(b"420000 9000 16\n")
         shutil.copyfile(SAMPLER, self.root / "sampler.sh")
 
-    def sample(self, sleep_action=":", count=1):
+    def sample(self, sleep_action=":", count=1, options=(), found="123"):
         command = (
             'export PROCFS_ROOT="$PWD/proc"\n'
-            'pidof() { printf "123\\n"; }\n'
+            f'pidof() {{ printf "{found}\\n"; }}\n'
             f'sleep() {{ {sleep_action}; }}\n'
             '. ./sampler.sh'
         )
-        return subprocess.run([SHELL, "-c", command, "test", "sample.reader", str(count)],
+        return subprocess.run([SHELL, "-c", command, "test", *options, "sample.reader", str(count)],
                               cwd=self.root, capture_output=True, text=True, timeout=15)
 
     def test_collects_thread_counters_in_two_rows(self):
@@ -81,3 +81,19 @@ class MainThreadSamples(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("process name", result.stderr)
         self.assertEqual(result.stdout, "")
+
+    def test_selects_one_of_multiple_processes_by_pid(self):
+        self.assertIn("expected one PID", self.sample(found="123 456").stderr)
+        result = self.sample(options=("--pid", "123"), found="123 456")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row, = csv.DictReader(io.StringIO(result.stdout))
+        self.assertEqual(row["pid"], "123")
+
+    def test_explicit_pid_still_checks_identity(self):
+        (self.task / "cmdline").write_bytes(b"sample.other\0")
+        for pid, message in (("123", "process name"), ("../123", "positive integer"), ("0", "positive integer")):
+            with self.subTest(pid=pid):
+                result = self.sample(options=("--pid", pid))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(result.stdout, "")

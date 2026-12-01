@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Run on Android with "sh sample_main_thread.sh PROCESS [SAMPLES]".
+# Run on Android with "sh sample_main_thread.sh [--pid PID] PROCESS [SAMPLES]".
 set -f
 
 fail() {
@@ -11,7 +11,13 @@ is_uint() {
     case $1 in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac
 }
 
-[ "$#" -ge 1 ] && [ "$#" -le 2 ] || fail "usage: sh sample_main_thread.sh PROCESS [SAMPLES]"
+pid=''
+if [ "${1-}" = "--pid" ]; then
+    is_uint "${2-}" && [ "$2" -gt 0 ] 2>/dev/null || fail "PID must be a positive integer"
+    pid=$2
+    shift 2
+fi
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || fail "usage: sh sample_main_thread.sh [--pid PID] PROCESS [SAMPLES]"
 process=$1
 samples=${2-160}
 case $process in ''|-*|*[!A-Za-z0-9._:]*) fail "invalid process name" ;; esac
@@ -19,10 +25,10 @@ case $samples in ''|*[!0-9]*) fail "samples must be a positive integer" ;; esac
 [ "$samples" -gt 0 ] 2>/dev/null || fail "samples must be a positive integer"
 proc_root=${PROCFS_ROOT:-/proc}
 case $proc_root in /*) ;; *) fail "PROCFS_ROOT must be absolute" ;; esac
-command -v pidof >/dev/null || fail "pidof is unavailable"
 
 attempt=0
-while :; do
+while [ -z "$pid" ]; do
+    command -v pidof >/dev/null || fail "pidof is unavailable"
     pid=$(pidof "$process")
     case $pid in
         '') [ "$attempt" -lt 60 ] || fail "no visible PID for $process within 60s" ;;

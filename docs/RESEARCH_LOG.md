@@ -4459,6 +4459,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 两组正式对照保存在 `ftrace_control_20261201_175330/{print,switch}`，补采在 `ftrace_control_20261201_175638/print`。对应跟踪文件 SHA-256 依次为 `45f002132fe2cc72f21a7d1c56bbee0ecfaff0e43407a25e72d1ff842849a545`、`3a11d4c767c8b4eadd468bd407d92a14a3cdadf88a28b87dc1bb27dc3335f799` 及 `035530bd6b48bd1ce1fe0f981bcc4a4e89c253c48dd64f93582e03c5d1a63849`。使用 `perfetto==0.16.0` 运行 `verify_ftrace_control.py <采集子目录...>` 可核对设备文件摘要、控制区间、调度计数、覆盖情况及标记。[离线校验器](../platforms/bytedance/tomato/python/verify_ftrace_control.py)
 
+### 2026-12-01 选章时前台阅读主线程获得的 CPU 时间
+
+`Sample verified`。云手机的 simpleperf 拒绝了 `task-clock` 事件。改用[主线程采样脚本](../platforms/bytedance/tomato/sample_main_thread.sh)的 `--pid PID PROCESS [SAMPLES]` 参数读取指定主线程的 procfs 计数，采样前核对进程名。在同一设备上以 shell 休眠、执行 16,000 次整数自增、再休眠作对照。6 次采样覆盖 5.17 秒，相邻读数的运行时间增量分别为 0、91.934、0、0、0 毫秒。
+
+从主用户冷启动阅读器，经书架历史进入书封目录，点选“第2章 三娃子之死”。采样在点击前开始，目录与点击后两次页面检查均核对了前台阅读活动的 PID。18 个主线程样本的 PID 和启动时钟滴答一致。首末样本相距 17.66 秒，累计运行时间增加 933.384 毫秒。17 个间隔均有增长，虽每次取样瞬间的线程状态均为 S。运行队列等待计数不可用。该读数包含整个采样窗口内的主线程工作，无法区分函数或确定回调序号。
+
+点击后 6.460 秒和 23.979 秒采完的两张截图中，提示文字区域的 RGB 摘要均与此前核对的版本提示相同。从点击到第二张图采完共保留 57 条阅读主进程日志，未见章节编号 `7400646995532055065`、独立数值 `110` 或 `ILLEGAL_ACCESS`。本次章名来自拍下的目录及所选行。章节业务响应码仍未知。
+
+采集目录为 `reader_mainthread_chapter_20261201_181938`。`shell.csv`、`reader.csv`、`trial.json`、`reader.log` 的 SHA-256 分别为 `7ed9e01cfe7cfc2ff12ba88e18cb9c9e95ce0ec7f3b8188719ff0da9c6e30f30`、`799e6b40d0eda5aa8c81905654d3afab308a7518ff86467d7ff4b69e0aa49f14`、`4e501e2beaedb4710fa334d59bcec96d7b46509e313ed512f81a91d615d05081`、`552d80385fe5805501f29869105d1938c7fb58dec78f80c4fa5f3ed72381d872`。可用各 CSV 首末行的 `runtime_ns` 差值复算运行时间。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
