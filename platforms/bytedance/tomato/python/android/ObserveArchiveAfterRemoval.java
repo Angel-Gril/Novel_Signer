@@ -47,8 +47,8 @@ public final class ObserveArchiveAfterRemoval {
 
     public static void main(String[] args) throws Exception {
         if (args.length != 2 || !new File(args[1]).isAbsolute()
-                || !(args[0].equals("control") || args[0].equals("watch"))) {
-            throw new IllegalArgumentException("expected control|watch ABSOLUTE_APK_PATH");
+                || !(args[0].equals("control") || args[0].equals("watch") || args[0].equals("sample"))) {
+            throw new IllegalArgumentException("expected control|watch|sample ABSOLUTE_APK_PATH");
         }
         Looper.prepareMainLooper();
         Class<?> threadClass = Class.forName("android.app.ActivityThread");
@@ -69,6 +69,19 @@ public final class ObserveArchiveAfterRemoval {
                 result.put("descriptor_before", query(manager, fdPath));
             }
             System.out.println("opened");
+            if (args[0].equals("sample")) {
+                JSONArray samples = new JSONArray();
+                for (int i = 0; i < 4 && file.isFile(); i++) {
+                    long startMs = System.currentTimeMillis();
+                    Object archive = query(manager, file.getPath());
+                    long endMs = System.currentTimeMillis();
+                    samples.put(new JSONObject().put("start_ms", startMs).put("end_ms", endMs)
+                            .put("archive", archive));
+                    if (archive == JSONObject.NULL) break;
+                    SystemClock.sleep(100);
+                }
+                result.put("path_queries", samples);
+            }
             while (file.exists() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(20);
             if (file.exists()) throw new IllegalStateException("path remained present");
             StructStat after = Os.fstat(held.getFileDescriptor());

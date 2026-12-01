@@ -103,7 +103,7 @@ def microseconds(stamp):
     return int(stamp.replace(".", ""))
 
 
-def disappearance_to_notice(folder, *, marked_window=None, host_failures=None):
+def path_observation_times(folder):
     seen, absent = (folder / "observations.txt").read_text().splitlines()
     seen_label, first = seen.split()
     absent_label, last, missing = absent.split()
@@ -114,6 +114,11 @@ def disappearance_to_notice(folder, *, marked_window=None, host_failures=None):
     first, last, missing = map(microseconds, (first, last, missing))
     if not start <= first <= last <= missing <= end:
         raise ValueError("unordered or out-of-window file observations")
+    return start, first, last, missing, end
+
+
+def disappearance_to_notice(folder, *, marked_window=None, host_failures=None):
+    start, first, last, missing, end = path_observation_times(folder)
     in_window = [(microseconds(t), int(pid)) for t, pid, _, tag, msg in log_rows(folder / "app.log")
                  if tag == "UpdateHelper" and msg == FAILURE and start <= microseconds(t) <= end]
     if len(in_window) != 1:
@@ -173,17 +178,60 @@ def pathname_checks(folder):
     return {"successful_stats_before_notice": len(samples), "warning_groups": groups}
 
 
+def timed_archive_queries(capture, folder):
+    ready, opened, line = capture.read_text(encoding="utf8").splitlines()
+    result = json.loads(line)
+    reference = {"package": "com.dragon.read", "version": "7.4.7.32",
+                 "signatures": ["c6bbd352ee9ccfbdec729ba9260d5fd8a48ca163379ff2c0d741dd2ec2bfd0d9"]}
+    if ((ready, opened, result["mode"]) != ("ready", "opened", "sample")
+            or result["same_inode"] is not True or (result["links_at_open"], result["links_after"]) != (1, 0)
+            or result["bytes_after"] != 153523611 or result["path_after"] is not None
+            or result["descriptor_after"] != reference):
+        raise ValueError("archive identity or post-removal control failed")
+    start, _, last, missing, stop = path_observation_times(folder)
+    events = [r for r in parser_events(folder / "app.log") if start <= microseconds(r[3]) <= microseconds(r[4]) <= stop]
+    notices = [r for r in events if r[0] == "failure"]
+    if len(notices) != 1:
+        raise ValueError("expected one reader failure in observation window")
+    _, pid, _, _, stamp = notices[0]
+    notice = microseconds(stamp)
+    groups = [microseconds(r[4]) for r in events if r[0] == "group" and r[1] == pid and microseconds(r[4]) < notice]
+    if not groups or not 1 <= len(result["path_queries"]) <= 4:
+        raise ValueError("missing parser group or invalid query count")
+    output = []
+    previous_end_ms = -1
+    for sample in result["path_queries"]:
+        a, b = sample["start_ms"], sample["end_ms"]
+        archive = sample["archive"]
+        if (type(a) is not int or type(b) is not int or not previous_end_ms <= a <= b
+                or not start <= a * 1000 <= (b + 1) * 1000 <= stop or archive not in (None, reference)):
+            raise ValueError("invalid archive query sample")
+        output.append({"matched_archive": archive is not None,
+                       "reader_groups_finished_before_start": sum(t + 1 <= a * 1000 for t in groups),
+                       "started_before_path_disappeared": (a + 1) * 1000 <= last,
+                       "finished_after_path_disappeared": missing + 1 <= b * 1000,
+                       "failure_minus_query_end_lower_us": notice - (b + 1) * 1000,
+                       "failure_minus_query_end_upper_us": notice + 1 - b * 1000})
+        previous_end_ms = b
+    return output
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("control", type=Path)
     parser.add_argument("reader_logs", type=Path, nargs="*",
                         help="application logs to analyze individually, in argument order")
     parser.add_argument("--path-observer", type=Path, help="device capture with a single file disappearance")
+    parser.add_argument("--timed-queries", type=Path, help="sample-mode archive query output from the same run")
     args = parser.parse_args()
+    if args.timed_queries and not args.path_observer:
+        parser.error("--timed-queries requires --path-observer")
     report = {"control": verify_control(args.control),
               "recorded_groups_before_failure": [reader_failures(p) for p in args.reader_logs]}
     if args.path_observer:
         report["notice_minus_disappearance"] = disappearance_to_notice(args.path_observer)
         if (args.path_observer / "pathname_stats.txt").exists():
             report["pathname_checks"] = pathname_checks(args.path_observer)
+        if args.timed_queries:
+            report["timed_archive_queries"] = timed_archive_queries(args.timed_queries, args.path_observer)
     print(json.dumps(report, indent=2))

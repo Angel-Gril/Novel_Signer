@@ -4737,6 +4737,14 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 设备观察器新增第三参数 `--watch-inode`。对私有采集 `reader_update_completion_20261202_035705` 运行 `python verify_reader_update_completion.py <采集目录>` 可复算。`path_observer/descriptor.txt` 的 SHA-256 为 `02bb4e87921140261f529fd0b7ffdfa32deb71f2c4099ef85e1e165d776eeb41`。[观察器](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-02 在应用内更新期间从原路径查询升级包证书
+
+`Sample verified`。在 Android 13 云手机执行一次正常更新，独立 shell 进程在最终临时文件出现后，按其原路径调用 Android 的包归档查询接口。两次查询均取得包名 `com.dragon.read`、版本 7.4.7.32 和与既有样本一致的旧接口证书。宿主机和设备端的阅读器日志各记录到一组完整的清单解析警告，随后均记录到尝试发送失败通知。
+
+第一次查询结果比通知日志早 647.724 至 648.725 毫秒。第二次在阅读器那组解析警告结束后、路径消失前开始，结果记录比通知日志晚 56.275 至 57.276 毫秒。每次查询前后均读取设备壁钟，结束时间包含证书摘要的计算。确认路径消失后，按该路径重新查询返回空值；仍打开的描述符指向同一 inode，链接数为零，经此描述符仍能取得相同版本和证书。本次测量覆盖独立进程的 Android 查询，阅读器进程内比较函数的返回值仍未知。
+
+本次失败通知日志晚于路径消失 7.429 至 9.775 毫秒。更新窗口的三个标记均核对通过，前后安装会话编号相同，原章节已恢复。原始运行目录为 `reader_update_completion_20261202_040738`。用 `ObserveArchiveAfterRemoval sample <升级包绝对路径>` 启动观察器后执行更新，将其输出传给现有校验器的 `--timed-queries`，并用 `--path-observer` 指定同次采集的路径观察目录。此次 `reader_archive_timed_20261202_040649/observer.txt` 的 SHA-256 为 `0ca96ccae21bb663521ff838f81dc387306003788a6b23a001433903e56469e0`。[设备观察器](../platforms/bytedance/tomato/python/android/ObserveArchiveAfterRemoval.java) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_archive_parser_calls.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

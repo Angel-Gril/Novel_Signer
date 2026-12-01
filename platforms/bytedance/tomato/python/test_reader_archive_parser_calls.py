@@ -1,8 +1,9 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from verify_reader_archive_parser_calls import DUPLICATE, FAILURE, disappearance_to_notice, pathname_checks
+from verify_reader_archive_parser_calls import DUPLICATE, FAILURE, disappearance_to_notice, pathname_checks, timed_archive_queries
 
 
 class MarkedDisappearanceTests(unittest.TestCase):
@@ -55,6 +56,35 @@ class PathnameChecksTests(unittest.TestCase):
         (self.folder / "app.log").write_text("\n".join(self.lines))
         (self.folder / "pathname_stats.txt").write_text("\n".join(stats))
         return pathname_checks(self.folder)["warning_groups"]
+
+    def timed(self, samples):
+        (self.folder / "app.log").write_text("\n".join(self.lines))
+        (self.folder / "observations.txt").write_text("seen 10.060000\nabsent 10.104000 10.105999\n")
+        archive = {"package": "com.dragon.read", "version": "7.4.7.32",
+                   "signatures": ["c6bbd352ee9ccfbdec729ba9260d5fd8a48ca163379ff2c0d741dd2ec2bfd0d9"]}
+        result = {"mode": "sample", "same_inode": True, "links_at_open": 1, "links_after": 0,
+                  "bytes_after": 153523611, "path_after": None, "descriptor_after": archive,
+                  "path_queries": [{"start_ms": a, "end_ms": b, "archive": dict(archive, version=version)}
+                                   for a, b, version in samples]}
+        capture = self.folder / "observer.txt"
+        capture.write_text("ready\nopened\n" + json.dumps(result))
+        return timed_archive_queries(capture, self.folder)
+
+    def test_query_endpoints_use_whole_millisecond_bins(self):
+        row, = self.timed([(10103, 10106, "7.4.7.32")])
+        self.assertTrue(row["started_before_path_disappeared"] and row["finished_after_path_disappeared"])
+        self.assertEqual(row["reader_groups_finished_before_start"], 1)
+        self.assertEqual((row["failure_minus_query_end_lower_us"], row["failure_minus_query_end_upper_us"]),
+                         (2000, 3001))
+        row, = self.timed([(10104, 10105, "7.4.7.32")])
+        self.assertFalse(row["started_before_path_disappeared"])
+        self.assertFalse(row["finished_after_path_disappeared"])
+
+    def test_query_wrong_identity_or_unordered_timestamps(self):
+        for samples in ([(10102, 10104, "7.2.5.32")], [(10104, 10103, "7.4.7.32")],
+                        [(10102, 10107, "7.4.7.32"), (10106, 10110, "7.4.7.32")]):
+            with self.subTest(samples=samples), self.assertRaisesRegex(ValueError, "invalid archive query"):
+                self.timed(samples)
 
     def test_brackets_use_the_entire_call_intervals(self):
         group, = self.check("10.097000 10.098000 5 7 1 50", "10.102000 10.104000 5 7 1 50")
