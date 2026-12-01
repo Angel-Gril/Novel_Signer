@@ -4386,6 +4386,21 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 本地采集目录为 `reader_clock_control_20261201_163648`。前后两份采样记录的 SHA-256 分别为 `d92c0822acd1db53f664996d6508f457229b7e6eec6fc54b25c617c20f28b176`、`de4d389cc12dfe7397f98cb350a2b796ba5fd1f8f91818e28b62fae3880d5fb6`，`trial.json` 为 `fec1b1460fd83ac091d96dfba665fe131e9a1de72db4b8ac567b4abc9a040650`。使用 `verify_reader_clock_control.py <采集目录>` 可复算时钟范围、授时差值、选章事件和提示画面。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_clock_control.py)
 
+### 2026-12-01 业务码 110 的历史响应与《三娃子之死》的章节归属
+
+`Sample verified`。按已归档 SHA-256 核对三份历史 JSONL 原件，逐行解析后检查其中是否明确保存了《三娃子之死》的章名或章节编号 `7400646995532055065`，并与上节已核实选章的 12 月 1 日运行对照。
+
+| 样本 | 原始记录能确认的内容 | 与目标章节的关联 |
+| --- | --- | --- |
+| 10 月 31 日 | HTTP 200、业务码 110 所在的响应类型是 `com.dragon.read.pbrpc.BookstoreTabResponse`。同一采集另有被归类为 `ILLEGAL_ACCESS` 的异常。 | 该响应属于书城标签页。 |
+| 11 月 17 日 | 同线程、同一解码编号的序号 471、472、473 分别在输入、解码结果及阅读页消费处记录 110。配套终态 XML 的提示节点和截图吻合。 | JSONL 及终态 XML 中均未见目标章名或编号。 |
+| 11 月 18 日 | 阅读采集的 HTTP 200 与消费端 110 有同一解码编号，后者的记录顺序在前者之后。 | JSONL 中未见目标章名或编号。 |
+| 12 月 1 日 | 点选后 165 毫秒记录了目标章节编号，随后两张图均显示版本提示。从点击至末张截图完成的 5743 毫秒内，共有 64 条带时间戳的 UID 日志。 | 选章明确；此窗口未见独立数值 `110` 或 `ILLEGAL_ACCESS` 字符串。 |
+
+11 月 17 日的终态截图为 1080 × 1728，按同份 XML 的控件边界 `[207,982][873,1034]` 取 RGB 像素。摘要为 `bb0f51cdb5eff743a81a4cafb5fe9152b0fc6775f1b9762b645b50caa1e2b281`，与 12 月 1 日两张图的版本提示文字逐像素一致。这能确认用户看到的是同一句提示，仍缺少将《三娃子之死》的具体请求与业务码 110 关联起来的同次运行记录。
+
+在归档仓库中运行 `python -B platforms/bytedance/tomato/python/verify_reader_response_attribution.py ..`，可从留在本地的四次采集复算以上结果。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_response_attribution.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
