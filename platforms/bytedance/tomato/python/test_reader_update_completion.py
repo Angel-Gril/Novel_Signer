@@ -6,8 +6,48 @@ import unittest
 from unittest.mock import Mock
 
 from verify_reader_update_completion import (
-    CANDIDATE, candidate_disappearance, device_window, held_candidate, progress_after_timeout, transfer_identity, update_timeout,
+    CANDIDATE, candidate_disappearance, device_window, failure_notification_click, held_candidate, progress_after_timeout,
+    transfer_identity, update_timeout,
 )
+
+
+class FailureClickTests(unittest.TestCase):
+    key = "0|com.dragon.read|2131832594|null|10001"
+
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        self.header = "contentIntent=PendingIntent{12: PendingIntentRecord{34 com.dragon.read startActivity}}"
+        self.pending = "    #1: PendingIntentRecord{34 com.dragon.read startActivity}\n      requestIntent=\n"
+        self.data = {"text": "下载更新失败", "pending_before": self.pending,
+                     "pending_after": self.pending + "      sent=true canceled=false",
+                     "activity_before": "Reader", "activity_after": "Reader", "reader_warning_after_tap": True,
+                     "keys_after_tap": []}
+        self.log = f" 20.001 42 44 I notification_clicked: [{self.key},10001,10001,100,0,5]"
+
+    def check(self, events):
+        (self.folder / "notification_click.json").write_text(json.dumps(self.data))
+        (self.folder / "notification_click.log").write_text(events)
+        return failure_notification_click(self.folder, [self.header], self.key, 10000)
+
+    def test_bound_click_and_observed_page(self):
+        self.assertEqual(self.check(self.log), {"ms_after_post": 10001, "request_intent_empty": True,
+                         "notification_dismissed": True, "same_foreground_activity": True, "reader_warning_visible": True})
+
+    def test_stale_duplicate_and_foreign_click(self):
+        for log in (self.log.replace("20.001", "9.999"), self.log + "\n" + self.log,
+                    self.log.replace("2131832594", "2131832596")):
+            with self.subTest(log=log), self.assertRaisesRegex(ValueError, "system click event"):
+                self.check(log)
+
+    def test_unsent_and_substituted_intent(self):
+        after = self.data["pending_after"]
+        for record in (self.pending, after.replace("Record{34", "Record{42"),
+                       after.replace("requestIntent=", "requestIntent=cmp=other")):
+            self.data["pending_after"] = record
+            with self.subTest(record=record), self.assertRaises(ValueError):
+                self.check(self.log)
 
 
 class TransferIdentityTests(unittest.TestCase):

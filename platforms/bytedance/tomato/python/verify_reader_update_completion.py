@@ -303,6 +303,39 @@ def candidate_disappearance(segments, start, changes, monitor_times, parses, not
     }
 
 
+def failure_notification_click(folder, notice_lines, key, posted_ms):
+    click = json.loads((folder / "notification_click.json").read_bytes())
+    handles = [m[1] for line in notice_lines if (m := re.match(
+        r"contentIntent=PendingIntent\{[0-9a-f]+: PendingIntentRecord\{([0-9a-f]+) com\.dragon\.read startActivity\b", line))]
+    if len(handles) != 1 or click["text"] != "下载更新失败":
+        raise ValueError("missing failure notification click target")
+    before, after = (click[name].splitlines() for name in ("pending_before", "pending_after"))
+    intents = []
+    for snapshot in (before, after):
+        headers = [line.strip() for line in snapshot if "PendingIntentRecord{" in line]
+        if len(headers) != 1 or not re.match(
+                r"#\d+: PendingIntentRecord\{" + handles[0] + r" com\.dragon\.read startActivity\b", headers[0]):
+            raise ValueError("pending intent does not match failure notification")
+        requests = [line.strip().removeprefix("requestIntent=") for line in snapshot
+                    if line.strip().startswith("requestIntent=")]
+        if len(requests) != 1:
+            raise ValueError("missing or ambiguous pending intent request")
+        intents.append(requests[0])
+    if intents[0] != intents[1] or "sent=true canceled=false" not in [line.strip() for line in after]:
+        raise ValueError("failure notification action not confirmed")
+    times = [t for t, tag, msg in log_rows(folder / "notification_click.log")
+             if tag == "notification_clicked" and msg.startswith("[" + key + ",")]
+    if len(times) != 1 or times[0] * 1000 < posted_ms:
+        raise ValueError("missing, duplicate or stale system click event")
+    if (not all(isinstance(click[k], str) and click[k] for k in ("activity_before", "activity_after"))
+            or not isinstance(click["keys_after_tap"], list) or type(click["reader_warning_after_tap"]) is not bool):
+        raise ValueError("invalid post-click observation")
+    return {"ms_after_post": int(times[0] * 1000) - posted_ms, "request_intent_empty": intents[0] == "",
+            "notification_dismissed": key not in click["keys_after_tap"],
+            "same_foreground_activity": click["activity_before"] == click["activity_after"],
+            "reader_warning_visible": click["reader_warning_after_tap"]}
+
+
 def notification_control(folder, run_name, start, end):
     collector = (folder / "collector.txt").read_text().splitlines()
     if not collector or collector[0] != run_name:
@@ -331,6 +364,8 @@ def notification_control(folder, run_name, start, end):
         if name == "failure":
             if header[1] not in trial["active_after_update"] or "android.text=String (下载更新失败)" not in lines:
                 raise ValueError("missing active download failure")
+            if trial.get("follow_failure") or (folder / "notification_click.json").exists():
+                result["click"] = failure_notification_click(folder, lines, header[1], times[0])
         elif "android.progressMax=Integer (100)" not in lines:
             raise ValueError("missing download progress maximum")
         result[name + "_ms_from_start"] = times[0] - int(start * 1000)

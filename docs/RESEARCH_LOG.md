@@ -4761,6 +4761,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 记录位于 `reader_update_completion_20261202_043401`。`path_observer/destination.txt` 的 SHA-256 为 `17b3d6c8f7f47f02714b5afb43e907da3728a19e0e2a7e5880c50cadc1627cbf`。设备脚本选项为 `--sample-destination`，运行 `python verify_reader_update_completion.py <采集目录>` 可复算。[设备观察器](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-02 在云手机通知栏点开更新失败通知
+
+`Sample verified`。在用户 0 临时启用阅读器的通知权限后，从应用内发起更新，系统先后发布进度通知和“下载更新失败”。失败通知与同次系统活动管理记录指向同一个 `startActivity` 类型的 PendingIntent，记录中的 `requestIntent` 为空。现装版本的失败通知构造方法使用无参数的 `new Intent()` 设置点击动作，并开启点击后自动移除。
+
+回到原阅读页后，从系统通知栏点选“下载更新失败”。系统事件 `notification_clicked` 的键与本次失败通知完全一致，时间比通知创建晚 63.815 秒。点击后，同一 PendingIntent 的系统记录显示 `sent=true canceled=false`，失败通知从活动列表中消失。前台仍是同一个 ReaderActivity，原章节的版本提示仍可见。此次点击没有显示进一步的错误详情。测试后已核对通知权限、权限标志和 AppOps 恢复到试验前状态。
+
+同一台设备对现装主进程执行 Android 方法采样时，`am profile start --sampling 10000` 以状态 255 结束，系统报告该进程不可调试且不允许 shell 性能分析，输出文件为零字节。本轮未取得客户端改名或失败处理的调用记录。
+
+私有更新及通知采集分别位于 `reader_update_completion_20261202_045814` 和 `reader_notification_control_20261202_045810`，`notification_click.log` 的 SHA-256 为 `0952ea1725c0fbe016fc4ec7301de325c5b979df3bddbb1084a433b56f0f525e`。运行 `python verify_reader_update_completion.py <更新目录> --notification-control <通知目录>` 可复算。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
