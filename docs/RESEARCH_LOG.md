@@ -4509,6 +4509,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 由此可确认，完整更新包落盘并被客户端解析后，更新组件尝试向用户报告失败。通知未实际展示，日志中也没有更具体的失败原因。运行 `verify_reader_update_completion.py <采集目录>` 可复算 `disabled_notifications_after_parse`；以同一进程最后一次解析的日志时间为基准，保留同一毫秒内各条记录的顺序。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-01 在云手机上用两种文件名解析同一升级包
+
+`Sample verified`。将上节下载的完整 APK 放入同一台 Android 13 云手机的 shell 临时目录，命名为 `update.apk.part`，再创建硬链接 `update.apk`。两个名字对应同一个 inode，大小均为 153,523,611 字节，设备端 SHA-256 与此前下载包一致。另取该文件开头 32 字节作为截断对照。
+
+通过独立 shell 进程调用 `PackageManager.getPackageArchiveInfo`，分别使用 0、`GET_SIGNATURES` 和 `GET_SIGNING_CERTIFICATES` 三种标志。对两个完整文件名的六次查询均返回 `com.dragon.read`、版本 `7.4.7.32`、版本码 `74732`。旧式接口读出证书 `c6bbd352…`，新接口读出当前证书 `1a5a8913…` 和依次含这两张证书的轮换历史；与此前主机验签结果逐项一致。对截断文件的三次查询均返回空。另用原有的已安装包查询，读得版本 `7.2.5.32`、版本码 `72532`、当前证书 `dad61dc4…`。
+
+这台设备的系统 API 可以从以 `.part` 结尾的完整文件中读取包信息及证书。实验使用 shell 可读目录，未观测阅读器进程在上次更新时实际获得的 API 返回值，也未确定它发出“下载更新失败”的具体条件。
+
+本地记录位于 `reader_archive_parser_20261201_203240`。两个文件名对应的 JSON 输出逐字节相同，SHA-256 均为 `9f7ef017de12a8113da566734a2a22db0922e4f7c48a81683557d8030229486a`。采集命令新增 `--archive <设备上的绝对路径>`，可配合已有的 `--serial`、`--android-jar`、`--d8` 参数复测。[采集命令](../platforms/bytedance/tomato/python/capture_vm9_package_identity_android_20261031.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,8 @@ def run(command: list[str], timeout: int = 45) -> str:
 
 def capture(args: argparse.Namespace) -> dict:
     adb = [args.adb, "-s", args.serial]
+    archive = getattr(args, "archive", None)
+    target = ["--archive", shlex.quote(archive)] if archive else [args.package]
     with tempfile.TemporaryDirectory(prefix="vm9-identity-") as temporary:
         work = Path(temporary)
         run(["javac", "-source", "8", "-target", "8", "-cp", str(args.android_jar),
@@ -35,12 +38,13 @@ def capture(args: argparse.Namespace) -> dict:
         try:
             run(adb + ["push", str(work / "classes.dex"), device_file])
             output = run(adb + ["shell", f"CLASSPATH={device_file}", "app_process",
-                                "/system/bin", "Vm9PackageIdentity", args.package])
+                                "/system/bin", "Vm9PackageIdentity", *target])
             rows = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
-            if len(rows) != 1 or rows[0].get("event") != "package_identity":
-                raise RuntimeError("device did not return one package identity record")
+            event = "archive_identity" if archive else "package_identity"
+            if len(rows) != 1 or rows[0].get("event") != event:
+                raise RuntimeError(f"device did not return one {event} record")
             result = rows[0]
-            if result["package"] != args.package:
+            if not archive and result["package"] != args.package:
                 raise RuntimeError("device returned another package")
             result["probe_source_sha256"] = hashlib.sha256(SOURCE.read_bytes()).hexdigest()
             return result
@@ -52,11 +56,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--package", default="com.dragon.read")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--package", default="com.dragon.read")
+    target.add_argument("--archive", help="absolute path to a readable archive on the device")
     parser.add_argument("--android-jar", type=Path, required=True)
     parser.add_argument("--d8", type=Path, required=True)
     parser.add_argument("--output", type=Path, help="new JSON evidence file; existing files are refused")
     args = parser.parse_args()
+    if args.archive is not None and not args.archive.startswith("/"):
+        parser.error("--archive must be an absolute path on the device")
     if not re.fullmatch(r"(?:android|[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+)", args.package):
         parser.error("--package must be one explicit Android package name")
     if args.output is not None and args.output.exists():

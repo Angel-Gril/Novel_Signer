@@ -10,7 +10,7 @@ import java.security.MessageDigest;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Read installed package identity through Android's package manager as shell. */
+/** Read installed package or archive identity through Android's package manager as shell. */
 public final class Vm9PackageIdentity {
     private static String hex(byte[] bytes) {
         StringBuilder out = new StringBuilder();
@@ -41,15 +41,45 @@ public final class Vm9PackageIdentity {
         return hex(digest.digest());
     }
 
+    private static Object archiveInfo(PackageManager manager, String path, int flags) throws Exception {
+        PackageInfo info = manager.getPackageArchiveInfo(path, flags);
+        if (info == null) return JSONObject.NULL;
+        JSONObject row = new JSONObject();
+        row.put("package", info.packageName);
+        row.put("version_name", info.versionName);
+        row.put("version_code", Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode);
+        if (flags == PackageManager.GET_SIGNATURES) {
+            row.put("legacy_signatures", signatures(info.signatures));
+        } else if (Build.VERSION.SDK_INT >= 28 && flags == PackageManager.GET_SIGNING_CERTIFICATES) {
+            row.put("current_signers", signatures(info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners()));
+            row.put("signing_history", signatures(info.signingInfo == null ? null : info.signingInfo.getSigningCertificateHistory()));
+        }
+        return row;
+    }
+
     private static void probe(String[] args) throws Exception {
-        if (args.length != 1 || !args[0].matches("(?:android|[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+)")) {
-            throw new IllegalArgumentException("one explicit package name is required");
+        boolean archive = args.length == 2 && args[0].equals("--archive") && args[1].startsWith("/");
+        if (!archive && (args.length != 1 || !args[0].matches("(?:android|[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+)"))) {
+            throw new IllegalArgumentException("expected a package name or --archive DEVICE_PATH");
         }
         Looper.prepareMainLooper();
         Class<?> activityThread = Class.forName("android.app.ActivityThread");
         Object thread = activityThread.getMethod("systemMain").invoke(null);
         Context context = (Context) activityThread.getMethod("getSystemContext").invoke(thread);
         PackageManager manager = context.getPackageManager();
+        if (archive) {
+            JSONObject result = new JSONObject();
+            result.put("event", "archive_identity");
+            result.put("sdk", Build.VERSION.SDK_INT);
+            result.put("apk_sha256", apkDigest(args[1]));
+            result.put("metadata", archiveInfo(manager, args[1], 0));
+            result.put("legacy", archiveInfo(manager, args[1], PackageManager.GET_SIGNATURES));
+            if (Build.VERSION.SDK_INT >= 28) {
+                result.put("modern", archiveInfo(manager, args[1], PackageManager.GET_SIGNING_CERTIFICATES));
+            }
+            System.out.println(result.toString());
+            return;
+        }
         PackageInfo legacy = manager.getPackageInfo(args[0], PackageManager.GET_SIGNATURES);
         JSONObject result = new JSONObject();
         result.put("event", "package_identity");
