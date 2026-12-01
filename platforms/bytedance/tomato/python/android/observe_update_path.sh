@@ -1,6 +1,9 @@
 #!/system/bin/sh
 # Run in a private shell-owned work directory. Create "stop" there to finish.
+# Optional third argument --hold-file records the lifetime of the open inode.
 set -eu
+hold=${3:-}
+case "$hold" in ''|--hold-file) ;; *) exit 2;; esac
 cd "$1"
 candidate=/sdcard/Android/data/com.dragon.read/files/update/update.apk.part
 folder=${candidate%/*}
@@ -39,17 +42,37 @@ check_watch() {
 check_watch ready
 date +%s.%6N > ready
 last=
+held=
+open_candidate() {
+    exec 4<&0
+}
+record_fd() {
+    # mksh closes extra fds across exec. Pass the open file as standard input.
+    printf '%s %s ' "$1" "$EPOCHREALTIME"
+    stat -Lc '%d %i %h %s' /proc/self/fd/0 <&4
+    readlink /proc/self/fd/0 <&4
+}
 while [ ! -f stop ] && [ "$SECONDS" -lt 6800 ]; do
     before=$EPOCHREALTIME
     if [ -f "$candidate" ]; then
         if [ -z "$last" ]; then
             printf 'seen %s\n' "$before" >> observations.txt
+            if [ "$hold" = --hold-file ] && open_candidate < "$candidate"; then
+                held=yes
+                record_fd open >> descriptor.txt
+            fi
         fi
         last=$before
         read -r -t 0.002 unused <&3 || :
     else
         if [ -n "$last" ]; then
             printf 'absent %s %s\n' "$last" "$EPOCHREALTIME" >> observations.txt
+            if [ -n "$held" ]; then
+                record_fd absent >> descriptor.txt
+                sha256sum <&4 >> descriptor.txt
+                exec 4<&-
+                held=
+            fi
             last=
         fi
         sleep .10

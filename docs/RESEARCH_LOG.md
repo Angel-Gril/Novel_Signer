@@ -4643,6 +4643,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 原始记录为 `reader_update_completion_20261202_010822`。其 `path_observer/observations.txt` 和 `path_observer/app.log` 的 SHA-256 分别为 `46fffe2661b9a3d6b52dbdd001be859dae6a3c814f3ef43f7d29f2af61da908f`、`e1a4a799360bb300f5c605003af6b2cf3fed059a56f6eb56eaeb32737cf406c9`。复算命令为 `python verify_reader_archive_parser_calls.py <对照目录> <采集目录>/app.log <采集目录>/path_observer/app.log --path-observer <采集目录>/path_observer`。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_archive_parser_calls.py)
 
+### 2026-12-02 应用内更新文件消失后的链接数与完整内容
+
+`Sample verified`。在同一台 Android 13 云手机上，观察器以只读方式打开更新目录下的 `update.apk.part`，保持文件描述符直到路径消失。打开后和路径消失后的两次 `stat` 均作用于这个描述符，设备号和 inode 一致，大小均为 153,523,611 字节。链接数由 1 变为 0，内核将描述符的目标显示为原路径加 ` (deleted)`。随后从该描述符读到的完整 SHA-256 为 `c2d331411e770c8b0973e9426b86990ec3426440b311478c2fefcf6a45896236`，与此前保留的 7.4.7.32 升级包一致。说明这个文件的最后一个目录链接已被移除。
+
+在同一共享存储卷的独立临时目录，对一个三字节文件保持描述符打开。改名后描述符指向新路径，链接数仍为 1；删除后指向带 ` (deleted)` 的新路径，链接数降为 0，仍可读得三个字节的原始摘要。两项实验均在各自持有描述符的期间比较 inode。
+
+本次失败通知日志晚于原路径消失 1.899 至 4.082 毫秒。链接数为 0 的采样在通知日志之后，记录未给出最后一个链接被移除的精确时刻或执行者。完整窗口校验通过，安装器活动记录为零，前后安装会话一致。应用的失败触发条件仍未确认。
+
+采集目录为 `reader_update_completion_20261202_012340`，其中 `path_observer/descriptor.txt` 与 `fd_control.txt` 的 SHA-256 分别为 `0b3ccc570ece23b9d01f18bf306307604bb2b48a5d7d8ed0c6970dceaf797615`、`67b4996ca77d96933aee6ef023716a13fa1c4b857c5253e587cdb929e3835901`。设备观察脚本以第三参数 `--hold-file` 启用本次观测，离线命令 `verify_reader_update_completion.py <采集目录>` 可复算 `held_candidate`。[观察脚本](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

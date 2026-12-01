@@ -1,8 +1,38 @@
 from decimal import Decimal
 import json
 import unittest
+from unittest.mock import Mock
 
-from verify_reader_update_completion import CANDIDATE, candidate_disappearance, progress_after_timeout, update_timeout
+from verify_reader_update_completion import (
+    CANDIDATE, candidate_disappearance, held_candidate, progress_after_timeout, update_timeout,
+)
+
+
+class HeldCandidateTests(unittest.TestCase):
+    original = "/sdcard/Android/data/com.dragon.read/files/update/update.apk.part"
+
+    def observe(self, final_stat, target):
+        record = Mock()
+        record.read_text.return_value = "\n".join([
+            "open 10.020000 7 13 1 4", self.original, "absent 10.030000 " + final_stat,
+            target, "1" * 64 + "  -",
+        ])
+        return held_candidate(record, Decimal("10.000"), Decimal("11.000"))
+
+    def test_last_link_removed(self):
+        result = self.observe("7 13 0 4", self.original + " (deleted)")
+        self.assertEqual(result["links_after_disappearance"], 0)
+        self.assertTrue(result["original_path_marked_deleted"])
+        self.assertFalse(result["matches_prior_candidate"])
+
+    def test_rename_retains_link(self):
+        result = self.observe("7 13 1 4", self.original + ".other")
+        self.assertEqual(result["links_after_disappearance"], 1)
+        self.assertFalse(result["original_path_marked_deleted"])
+
+    def test_changed_inode(self):
+        with self.assertRaisesRegex(ValueError, "device or inode"):
+            self.observe("7 14 0 4", self.original + " (deleted)")
 
 
 class UpdateTimeoutTests(unittest.TestCase):

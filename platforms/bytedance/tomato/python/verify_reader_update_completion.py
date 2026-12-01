@@ -13,6 +13,7 @@ LOG = re.compile(r"^\s*(\d+\.\d{3})\s+(\d+)\s+\d+\s+[VDIWEF]\s+([^:]+?)\s*:\s?(.
 DISABLED_NOTICE = re.compile(r"\((notify|cancel)Notification\)notification is disable, id = (\d+)")
 SECTIONS = {"Active", "Finalized", "Historical", "Legacy"}
 CANDIDATE = "update.apk.part"
+CANDIDATE_SHA256 = "c2d331411e770c8b0973e9426b86990ec3426440b311478c2fefcf6a45896236"
 MILLISECOND = Decimal("0.001")
 DOWNLOADER_TAG = re.compile(r"\[MNetDownloader\|-?\d+\|(\w+)\]")
 UPDATE_APK_NAME = re.compile(r"fanqie_update_64_v([0-9]+(?:\.[0-9]+){3})_[A-Za-z0-9_-]+\.apk")
@@ -83,6 +84,28 @@ def process_log_rows(path):
 
 def log_rows(path):
     return [(t, tag, msg) for t, _, tag, msg in process_log_rows(path)]
+
+
+def held_candidate(path, start, end):
+    opened, original, absent, target, checksum = path.read_text(encoding="utf8").splitlines()
+    fields = r"(\d+\.\d{6}) (\d+) (\d+) (\d+) (\d+)"
+    first = re.fullmatch("open " + fields, opened)
+    last = re.fullmatch("absent " + fields, absent)
+    digest = re.fullmatch(r"([0-9a-f]{64})  -", checksum)
+    if not first or not last or not digest:
+        raise ValueError("incomplete open descriptor capture")
+    if first.group(2, 3) != last.group(2, 3):
+        raise ValueError("descriptor device or inode changed")
+    if not start <= Decimal(first[1]) <= Decimal(last[1]) < end + MILLISECOND:
+        raise ValueError("descriptor observations outside update window")
+    if not re.fullmatch(r"/(?:storage/emulated/0|sdcard)/Android/data/com\.dragon\.read/files/update/update\.apk\.part", original):
+        raise ValueError("unexpected initial descriptor path")
+    if not target.startswith("/"):
+        raise ValueError("missing final descriptor path")
+    return {"links_at_open": int(first[4]), "links_after_disappearance": int(last[4]),
+            "bytes_at_open": int(first[5]), "bytes_after_disappearance": int(last[5]),
+            "original_path_marked_deleted": target == original + " (deleted)",
+            "sha256_after_disappearance": digest[1], "matches_prior_candidate": digest[1] == CANDIDATE_SHA256}
 
 
 def sessions(path):
@@ -299,7 +322,10 @@ def verify(folder):
             raise ValueError("incomplete device digest")
         result["digest_source"] = "update.apk.part" if match[1] == "4" else "update.apk.part.tp"
         result["download_sha256"] = match[2]
-        result["matches_prior_candidate"] = match[2] == "c2d331411e770c8b0973e9426b86990ec3426440b311478c2fefcf6a45896236"
+        result["matches_prior_candidate"] = match[2] == CANDIDATE_SHA256
+    descriptor = folder / "path_observer" / "descriptor.txt"
+    if descriptor.exists():
+        result["held_candidate"] = held_candidate(descriptor, start, end)
     event_file = folder / "dir_events.txt"
     changes, monitor_times = [], {}
     if event_file.exists():
