@@ -4677,6 +4677,14 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 使用 `java --class-path <apksigner.jar> ReadApkSignerHistory.java --installed-data <APK路径...>` 可复算。采集目录为 `reader_update_lineage_20261202_020944`，`lineage.txt` 的 SHA-256 为 `1777478014b29d955aec6bd36259a3df46d5f582792d243c79119c2a49c98aa7`。省略选项时输出保持原有九行。[只读验签程序](../platforms/bytedance/tomato/python/android/ReadApkSignerHistory.java)
 
+### 2026-12-02 允许系统通知后再次执行应用内更新
+
+`Sample verified`。云手机主用户原先关闭了阅读器的 `POST_NOTIFICATIONS` 权限，AppOps 为 `ignore`。临时授予该权限后，在“关于番茄”页执行一次正常更新。Android 通知服务在采集开始后 33 毫秒创建下载进度通知（2131832596），33.661 秒创建失败通知（2131832594）。两条活动记录的发布应用均为 `com.dragon.read`，渠道均为 `update_channel_01`。进度通知标题含版本 7.4.7.32；失败通知的标题为“番茄免费小说”，正文为“下载更新失败”。
+
+完整观察窗口为 50.675 秒。目录轮询读到 153,523,611 字节的最终文件；解析日志指向该文件。窗口内安装器活动记录为零，前后安装会话一致。允许投递通知后，阅读器仍报告更新失败。通知中没有更具体的失败原因。实验后权限的授权位、标志及 AppOps 均恢复原值。撤销权限后这条已投递的通知仍在，已通过系统通知栏将其单独清除，并回到原章节的阅读页。
+
+原始更新采集为 `reader_update_completion_20261202_021705`，权限对照为 `reader_notification_control_20261202_021702`。对照中的 `notice_2131832594.txt` SHA-256 为 `a515ada9b657bb96b0bb73035e8259710b0515d80fdc2afec272c75c6ee8adf29`。使用 `verify_reader_update_completion.py <更新采集目录> --notification-control <权限对照目录>` 可核对投递应用、时间窗、失败正文和权限状态。另以采集目录错配、过期通知、发布应用不符及权限未恢复四个反例验证拒绝路径。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

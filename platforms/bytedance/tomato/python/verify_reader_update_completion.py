@@ -214,7 +214,43 @@ def candidate_disappearance(segments, start, changes, monitor_times, parses, not
     }
 
 
-def verify(folder):
+def notification_control(folder, run_name, start, end):
+    collector = (folder / "collector.txt").read_text().splitlines()
+    if not collector or collector[0] != run_name:
+        raise ValueError("notification control belongs to a different update")
+    trial = json.loads((folder / "trial.json").read_bytes())
+    before, enabled = trial["before"], trial["enabled"]
+    ignored = {"POST_NOTIFICATION: ignore", "Uid mode: POST_NOTIFICATION: ignore"}
+    allowed = {"POST_NOTIFICATION: allow", "Uid mode: POST_NOTIFICATION: allow", "Default mode: allow"}
+    if (before["granted"] is not False or enabled["granted"] is not True
+            or before["flags"] != enabled["flags"] or before != trial["restored"]
+            or ignored.isdisjoint(before["appops"].splitlines()) or allowed.isdisjoint(enabled["appops"].splitlines())
+            or not ignored.isdisjoint(enabled["appops"].splitlines())):
+        raise ValueError("notification permission control incomplete")
+    result = {}
+    for name, number in (("progress", 2131832596), ("failure", 2131832594)):
+        lines = [line.strip() for line in (folder / f"notice_{number}.txt").read_text(encoding="utf8").splitlines()]
+        headers = [line for line in lines if line.startswith("NotificationRecord(")]
+        pattern = (rf" pkg=com\.dragon\.read user=UserHandle\{{0\}} id={number} tag=null .*?"
+                   rf" key=(0\|com\.dragon\.read\|{number}\|null\|\d+): Notification\(channel=update_channel_01 ")
+        header = re.search(pattern, headers[0]) if len(headers) == 1 else None
+        if not header:
+            raise ValueError("invalid active reader notification")
+        times = [int(line.split("=")[1]) for line in lines if re.fullmatch(r"mCreationTimeMs=\d+", line)]
+        if len(times) != 1 or not start * 1000 <= times[0] <= end * 1000:
+            raise ValueError("notification timestamp outside update")
+        if name == "failure":
+            if header[1] not in trial["active_after_update"] or "android.text=String (下载更新失败)" not in lines:
+                raise ValueError("missing active download failure")
+        elif "android.progressMax=Integer (100)" not in lines:
+            raise ValueError("missing download progress maximum")
+        result[name + "_ms_from_start"] = times[0] - int(start * 1000)
+    if result["progress_ms_from_start"] >= result["failure_ms_from_start"]:
+        raise ValueError("notification timestamps out of order")
+    return result
+
+
+def verify(folder, notices_folder=None):
     trial = json.loads((folder / "trial.json").read_bytes())
     batch = [""]
     if (folder / "system_continued.log").exists():
@@ -333,10 +369,14 @@ def verify(folder):
         result["update_directory_events"] = changes
     result["candidate_disappearance"] = candidate_disappearance(
         poll_segments, start, changes, monitor_times, last_parse_by_pid, notices)
+    if notices_folder is not None:
+        result["notification_control"] = notification_control(notices_folder, folder.name, start, end)
     return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    print(json.dumps(verify(parser.parse_args().folder), indent=2))
+    parser.add_argument("--notification-control", type=Path, help="permission snapshots and active system notifications")
+    args = parser.parse_args()
+    print(json.dumps(verify(args.folder, args.notification_control), indent=2))
