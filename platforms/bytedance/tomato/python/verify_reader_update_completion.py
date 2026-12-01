@@ -51,8 +51,10 @@ def sessions(path):
             if group in result:
                 raise ValueError("duplicate package session section")
             result[group] = []
-        elif match := re.fullmatch(r"  Session (\d+):", line):
-            result[group].append(int(match[1]))
+        elif match := re.fullmatch(r"  (?:(Active|Finalized|Historical|Legacy) )?Session (\d+):", line):
+            if group is None or (match[1] and match[1] != group):
+                raise ValueError("session appears outside its package session section")
+            result[group].append(int(match[2]))
     if set(result) != SECTIONS:
         raise ValueError("incomplete package session listing")
     return {section: sorted(ids) for section, ids in result.items()}

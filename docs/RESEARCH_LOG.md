@@ -4558,6 +4558,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 完整采集在 `reader_installer_ui_20261201_220206`。截图 `prompt.png` 的 SHA-256 为 `2122ed0f9f2a902bd4955acf8dae683056a78175575de6ff0830edfe6e9cec87`，记录 `trial.json` 的摘要为 `88671f9b7e23c262dc99a58f50e355703b58ee461813795af6601f9b1cfc0022`。
 
+### 2026-12-01 官方升级包与现装包的重启前安装验证
+
+`Sample verified`。在同一台 Android 13 云手机主用户上，通过 ADB shell 向包管理器分别提交两份 APK，每次写入前均核实该会话已标为 `isStaged=true`。官方 7.4.7.32 为 153,523,611 字节，设备端 SHA-256 与此前的 `c2d33141…` 候选包相同。对照直接读取现装 7.2.5.32 的 `base.apk`，共 186,613,854 字节。两次写入返回的字节数均与输入大小一致。
+
+两次提交均返回 `Success. Reboot device to apply staged session`。包管理器随后均报告 `isReady=true`、`isApplied=false`、`isFailed=false`，错误消息为空。每次均在重启前撤销会话并确认活动、待应用列表中已无该会话。设备启动计数在实验前后均为 4，现装版本、APK SHA-256 和最后更新时间相同。分阶段安装的重启前验证没有报签名错误；这次操作没有测量实际应用更新时的签名检查结果，也不能解释阅读器自行更新时的失败原因。
+
+正式采集目录为 `reader_staged_update_20261201_223018`，原始 `trial.json` 的 SHA-256 为 `5c17e17533b06b2998b722b9953ef4ae203fb8bcc5c2b83990cfbb8595dd9bb9`。早先一次通过 ADB 标准输入写入提前遇到 EOF，该会话在提交前已撤销，未计入上述结果。
+
+此外，本机 `dumpsys package installs` 中活动条目的标题为 `Active Session`，历史条目为 `Session`。已修正离线解析器，并从正式采集的 `during_upload.txt` 读出活动会话。用修正版复核此前阅读器自行更新时的两份快照，前后仍均有相同的 6 条历史会话和 0 条活动会话。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
