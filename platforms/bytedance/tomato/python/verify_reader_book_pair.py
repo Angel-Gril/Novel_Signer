@@ -1,6 +1,7 @@
 """Verify the two cold launches, selected chapters, and warning screenshots."""
 
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -51,13 +52,38 @@ def verify(folder, title, chapter, chapter_id):
                "warning_frame_end_ms": [frame["interval_ms"][1] - start for frame in s["pages"]]}
 
 
+def verify_browser(folder, chapter_id, chapter, native):
+    web = json.loads((folder / "browser.json").read_bytes())
+    expected_url = "https://fanqienovel.com/reader/" + chapter_id
+    if (web["requested_url"] != expected_url or "Status: ok" not in web["launch"]
+            or not web["activity"].startswith("mark.via/")):
+        raise ValueError("browser launch or chapter link differs")
+    titles = [n["text"] for n in web["nodes"] if n["package"] == "mark.via"
+              and n["class"] == "android.widget.TextView" and chapter in n["text"]
+              and n["text"].endswith("在线免费阅读_番茄小说官网")]
+    if len(titles) != 1:
+        raise ValueError("expected the chapter title in the browser")
+    frame = web["page"]
+    start, end = frame["interval_ms"]
+    if not start <= end < native["cover"]["interval_ms"][0]:
+        raise ValueError("browser screenshot must precede the client observation")
+    if hashlib.sha256((folder / "browser.png").read_bytes()).hexdigest() != frame["sha256"]:
+        raise ValueError("browser screenshot digest differs")
+    return titles[0]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    folder = parser.parse_args().directory
+    parser.add_argument("--with-browser", action="store_true", help="also verify the preceding Via capture")
+    args = parser.parse_args()
+    folder = args.directory
     other, result = verify(folder / "other", "锦衣夜行九万里", "第2章 公子醒了", "7413612654951924249")
     original, control = verify(folder / "original", "凡人修仙，炼气长生（叩问仙缘）", "第2章 三娃子之死", "7400646995532055065")
     if (other["pid"] == original["pid"] or other["apk_sha256"] != original["apk_sha256"]
             or other["pages"][-1]["interval_ms"][1] >= original["cover"]["interval_ms"][0]):
         raise ValueError("expected successive, independent launches of the same APK")
+    if args.with_browser:
+        result["browser_title"] = verify_browser(folder / "other", "7413612654951924249", result["chapter"], other)
+        control["browser_title"] = verify_browser(folder / "original", "7400646995532055065", control["chapter"], original)
     print(json.dumps([result, control], ensure_ascii=False))
