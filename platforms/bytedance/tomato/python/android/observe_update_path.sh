@@ -23,7 +23,7 @@ exec 3<>pause
 test -n "${EPOCHREALTIME:-}"
 toybox inotifyd - "$folder:dmynoux" "$control:nd" > directory.txt &
 watch=$!
-logcat -b main -T 1 -v epoch,usec --pid="$2" -s UpdateHelper PackageParser > app.log &
+logcat -b main -b system -T 1 -v epoch,usec --pid="$2" -s UpdateHelper PackageParser > app.log &
 logger=$!
 check_watch() {
     i=0

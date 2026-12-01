@@ -1,0 +1,128 @@
+"""Check marked archive queries and compare their manifest warnings with reader logcat."""
+import argparse
+from collections import defaultdict
+import json
+from pathlib import Path
+import re
+
+
+ROW = re.compile(r"\s*(\d+\.\d+)\s+(\d+)\s+(\d+)\s+[VDIWEF]\s+(\w+)\s*:\s?(.*)")
+QUERIES = r"Unknown element under <manifest>: queries at "
+NO_ACTION = r"No actions in intent filter at "
+DUPLICATE = ("Ignoring duplicate uses-permissions/uses-permissions-sdk-m: android.permission.ACCESS_NETWORK_STATE"
+             " in package: com.dragon.read at: Binary XML file line #17")
+CONTROL_PATH = r"/data/local/tmp/[^/\s]+/update\.apk\.part"
+READER_PATH = r"/(?:storage/emulated/0|sdcard)/Android/data/com\.dragon\.read/files/update/update\.apk\.part"
+FAILURE = "(notifyNotification)notification is disable, id = 2131832594"
+
+
+def log_rows(path):
+    with path.open(encoding="utf8", errors="replace") as log:
+        for line in log:
+            if row := ROW.fullmatch(line.rstrip("\r\n")):
+                yield row.groups()
+
+
+def warning(message, path_pattern):
+    if message == DUPLICATE:
+        return 17, None
+    for prefix, number in ((QUERIES, 69), (NO_ACTION, 840)):
+        if match := re.fullmatch(prefix + "(" + path_pattern + ") Binary XML file line #" + str(number), message):
+            return number, match[1]
+    return None
+
+
+def verify_control(folder):
+    result = (folder / "combined-result.txt").read_text().strip()
+    identity = re.fullmatch(r"archive_version=7\.4\.7\.32 installed_version=7\.2\.5\.32 signatures_equal=false pid=(\d+)", result)
+    if not identity:
+        raise ValueError("unexpected control identity")
+    phases = ("single", "installed", "pair1", "pair2")
+    markers = iter(f"{edge} {phase}" for phase in phases for edge in ("begin", "end"))
+    counts = {}
+    phase = thread = archive = None
+    for _, pid, tid, tag, message in log_rows(folder / "combined.log"):
+        if pid != identity[1]:
+            continue
+        if tag == "ReaderParseControl":
+            if message != next(markers, None) or (thread is not None and tid != thread):
+                raise ValueError("unexpected query marker or thread")
+            thread = tid
+            edge, label = message.split()
+            phase = label if edge == "begin" else None
+            if phase:
+                counts[phase] = []
+        elif tag == "PackageParser":
+            hit = warning(message, CONTROL_PATH)
+            if phase is None or tid != thread or hit is None:
+                raise ValueError("unattributed parser warning in control process")
+            number, path = hit
+            if path and archive and path != archive:
+                raise ValueError("control archive path changed")
+            archive = path or archive
+            counts[phase].append(number)
+    if next(markers, None) or counts != {key: [] if key == "installed" else [17, 69, 840] for key in phases}:
+        raise ValueError("incomplete control sequence")
+    return counts
+
+
+def reader_failures(path):
+    pending = {}
+    groups = defaultdict(int)
+    failures = []
+    for _, pid, tid, tag, message in log_rows(path):
+        key = pid, tid
+        if tag == "PackageParser":
+            hit = warning(message, READER_PATH)
+            previous = pending.pop(key, None)
+            if hit == (17, None):
+                pending[key] = hit
+            elif hit and hit[0] == 69 and previous == (17, None):
+                pending[key] = hit
+            elif hit and hit[0] == 840 and previous == (69, hit[1]):
+                groups[pid] += 1
+        elif tag == "UpdateHelper" and message == FAILURE:
+            failures.append(groups.pop(pid, 0))
+            pending = {key: hit for key, hit in pending.items() if key[0] != pid}
+    return failures
+
+
+def microseconds(stamp):
+    if not re.fullmatch(r"\d+\.\d{6}", stamp):
+        raise ValueError("expected device epoch in microseconds")
+    return int(stamp.replace(".", ""))
+
+
+def disappearance_to_notice(folder):
+    seen, absent = (folder / "observations.txt").read_text().splitlines()
+    seen_label, first = seen.split()
+    absent_label, last, missing = absent.split()
+    if (seen_label, absent_label) != ("seen", "absent"):
+        raise ValueError("expected one appearance followed by one disappearance")
+    start = microseconds((folder / "ready").read_text().strip())
+    end = microseconds((folder / "done").read_text().strip())
+    first, last, missing = map(microseconds, (first, last, missing))
+    if not start <= first <= last <= missing <= end:
+        raise ValueError("unordered or out-of-window file observations")
+    notices = [microseconds(t) for t, _, _, tag, msg in log_rows(folder / "app.log")
+               if tag == "UpdateHelper" and msg == FAILURE]
+    in_window = [t for t in notices if start <= t <= end]
+    if len(in_window) != 1:
+        raise ValueError("expected one failure notice during path observation")
+    # A displayed microsecond denotes a bin. The last positive check follows its
+    # timestamp, and the first negative check precedes its timestamp.
+    return {"lower_us": in_window[0] - (missing + 1), "upper_us": in_window[0] + 1 - last}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("control", type=Path)
+    parser.add_argument("reader_logs", type=Path, nargs="*",
+                        help="application logs to analyze individually, in argument order")
+    parser.add_argument("--path-observer", type=Path, help="device capture with a single file disappearance")
+    args = parser.parse_args()
+    report = {"control": verify_control(args.control),
+              "recorded_groups_before_failure": [reader_failures(p) for p in args.reader_logs]}
+    if args.path_observer:
+        report["notice_minus_disappearance"] = disappearance_to_notice(args.path_observer)
+    print(json.dumps(report, indent=2))

@@ -4618,6 +4618,31 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 原始采集为 `reader_update_completion_20261202_003225`。设备观察器的 `path_observer/observations.txt` 与 `path_observer/app.log` 摘要分别为 `9e6ef976392a373d60d8bae47f9e8eac2b785c9bdf985da5eaf5410657e01f1b`、`c5017345de60fbc0909da2ee55abccce8c9ed4823cdd477286387659bde23c2a`。常规窗口校验通过，安装器活动记录为零，前后会话快照逐字节相同。中间两轮的系统日志缺少结束标记，仅使用其局部观测。实验结束后已恢复原阅读页并清理设备采集目录。[设备观察器](../platforms/bytedance/tomato/python/android/observe_update_path.sh) · [窗口校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-02 同一升级包的单次查询与连续查询对照
+
+`Sample verified`。将前述应用内下载的 `update.apk.part` 放在同一台 Android 13 云手机的 shell 临时目录，设备复算 SHA-256 为 `c2d331411e770c8b0973e9426b86990ec3426440b311478c2fefcf6a45896236`。在独立进程的同一线程，以开始和结束日志逐次标记四次 Android 包管理器查询。三次归档查询均使用 `GET_SIGNATURES`，均返回 7.4.7.32 且签名数组相同。查询已安装包得到 7.2.5.32，其签名数组与归档不同。
+
+| 查询顺序 | 同一进程、同一线程在调用期间记录的清单行号 |
+| --- | --- |
+| 单次查询升级包 | 17、69、840 |
+| 查询已安装包 | 无 |
+| 连续查询升级包，第 1 次 | 17、69、840 |
+| 连续查询升级包，第 2 次 | 17、69、840 |
+
+`reader_update_completion_20261202_003225/app.log` 中同一线程的六条警告也是 17、69、840、17、69、840，第 69 和 840 行的记录均给出同一更新文件路径。现装更新组件的完成方法在签名比较返回 false 后写入 `wrong_apk=true`，随后再次以 `GET_SIGNATURES` 查询归档，结果含包名时写入 `apk_package`。两次查询能解释实机日志形态。实机的调用栈、比较返回值以及本次 `app_update` 事件中的 `errorMsg` 尚未取得，无法仅凭警告归因。
+
+主缓冲区单独采集时，四对调用标记齐全，解析警告为零。加入系统缓冲区后，九条警告全部落在对应归档查询的标记之间。在云手机上另用修正后的设备观察脚本按进程过滤，仍收到九条警告。原始对照位于 `reader_parse_control_20261202_005450`，`combined.log` 的 SHA-256 为 `4673940c85c7381904b8a6ef84cbd308b7e1360899fb07930a83f9c56b2de616`。现装阅读器的主进程日志文件拒绝 shell 读取，系统报告该进程不允许 shell 分析；上述对照仅调用 Android 包管理器。[查询对照程序](../platforms/bytedance/tomato/python/android/ObserveArchiveParserCalls.java) · [设备观察脚本](../platforms/bytedance/tomato/python/android/observe_update_path.sh)
+
+离线校验器按独立测试进程的查询标记和线程逐次核对对照。在阅读器日志中，第 17、69、840 行警告必须来自同一进程和线程，后两条的更新包路径还须完全一致。对 12 月 1 日 19:16 与 12 月 2 日 00:19、00:24、00:29、00:32 开始的五次更新分别复算，有失败通知的三份日志在该通知前依次记录到 1、1、2 组完整警告，另外两份缺少失败通知。组数表示日志中可观察到的次数。损坏标记、错线程、错路径等七个反例及计数检查通过。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_archive_parser_calls.py)
+
+### 2026-12-02 云手机先观察到更新文件缺失，随后记录失败通知
+
+`Sample verified`。在同一云手机使用修正后的设备观察脚本，再次从阅读器的“关于番茄”页执行更新。本次主进程的两路日志均在失败通知前记录到同一线程的两组完整解析警告。设备观察器在末次存在性检查前取时 `1796145046.107351`，首次确认路径缺失后取时 `1796145046.109888`。同一设备上，阅读器第一次尝试取消通知的日志时间为 `1796145046.111063`，尝试发送“下载更新失败”的日志时间为 `1796145046.111971`。计入微秒截断，发送日志晚于路径消失 2.082 至 4.621 毫秒。
+
+目录监听捕获到了前后对照文件的删除以及最终更新文件的移入，未捕获更新文件本身的删除事件。此次尚不能判定路径消失的具体操作、执行者和更新组件的失败原因。前后安装会话快照逐字节一致。系统日志缺少采集结束标记，完整窗口校验未通过。阅读页已恢复。
+
+原始记录为 `reader_update_completion_20261202_010822`。其 `path_observer/observations.txt` 和 `path_observer/app.log` 的 SHA-256 分别为 `46fffe2661b9a3d6b52dbdd001be859dae6a3c814f3ef43f7d29f2af61da908f`、`e1a4a799360bb300f5c605003af6b2cf3fed059a56f6eb56eaeb32737cf406c9`。复算命令为 `python verify_reader_archive_parser_calls.py <对照目录> <采集目录>/app.log <采集目录>/path_observer/app.log --path-observer <采集目录>/path_observer`。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_archive_parser_calls.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
