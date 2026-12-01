@@ -11,6 +11,8 @@ FILE = re.compile(r"(\d+) /sdcard/Android/data/com\.dragon\.read/files/update/([
 LOG = re.compile(r"^\s*(\d+\.\d{3})\s+(\d+)\s+\d+\s+[VDIWEF]\s+([^:]+?)\s*:\s?(.*)$")
 DISABLED_NOTICE = re.compile(r"\((notify|cancel)Notification\)notification is disable, id = (\d+)")
 SECTIONS = {"Active", "Finalized", "Historical", "Legacy"}
+CANDIDATE = "update.apk.part"
+MILLISECOND = Decimal("0.001")
 
 
 def polls(path):
@@ -67,11 +69,19 @@ def marker_time(rows, name):
     return times[0]
 
 
-def directory_events(path):
+def directory_trace(path):
     changes = []
     controls = []
+    times = {}
     for line in path.read_text(encoding="utf-8-sig").splitlines():
-        if not line.strip() or line.startswith(("start_time ", "end_time ")):
+        if not line.strip():
+            continue
+        if line.startswith(("start_time ", "end_time ")):
+            key, value = line.split(" ", 1)
+            if key in times:
+                raise ValueError("duplicate directory monitor timestamp")
+            if STAMP.fullmatch(value):
+                times[key] = Decimal(value)
             continue
         fields = line.strip().split("\t")
         if len(fields) != 3 or "o" in fields[0]:
@@ -85,7 +95,59 @@ def directory_events(path):
             raise ValueError("unexpected directory event source")
     if controls.count(("n", "start")) < 2 or ("d", "stop") not in controls or ("d", "start") not in controls:
         raise ValueError("missing directory monitor controls")
-    return changes
+    return changes, times
+
+
+def directory_events(path):
+    return directory_trace(path)[0]
+
+
+def candidate_disappearance(segments, start, changes, monitor_times, parses, notices):
+    latest_present = None
+    bounds = []
+    for rows in segments:
+        for i in reversed(range(len(rows))):
+            t, sizes = rows[i]
+            if CANDIDATE in sizes:
+                latest_present = t if latest_present is None else max(latest_present, t)
+                if i + 2 < len(rows):
+                    bounds.append((t, rows[i + 1][0], rows[i + 2][0], sizes[CANDIDATE]))
+                break
+    # An earlier disappearance can belong to a different appearance of the file.
+    bounds = [bound for bound in bounds if bound[0] == latest_present]
+    if not bounds:
+        return None
+    # Keep all three timestamps from a single collector. Each date precedes its scan.
+    last_seen, first_absent, following, size = min(bounds, key=lambda b: b[2])
+    until = following + MILLISECOND
+
+    def order(t):
+        if t + MILLISECOND <= last_seen:
+            return "before"
+        if t >= until:
+            return "after"
+        return "unresolved"
+
+    masks = [event["mask"] for event in changes if event["file"] == CANDIDATE]
+    monitor_start = monitor_times.get("start_time")
+    monitor_end = monitor_times.get("end_time")
+    covered = (monitor_start is not None and monitor_end is not None
+               and monitor_start + MILLISECOND <= last_seen and until <= monitor_end)
+    return {
+        "file": CANDIDATE,
+        "last_observed_bytes": size,
+        "event": "deletion" if covered and masks in (["y", "d"], ["d"]) else "disappearance",
+        "lower_ms_from_start_inclusive": int((last_seen - start) * 1000),
+        "first_absent_scan_start_ms": int((first_absent - start) * 1000),
+        "upper_ms_from_start_exclusive": int((until - start) * 1000),
+        "last_parser_log_order": [{"pid": pid, "order": order(t)} for pid, t in sorted(parses.items())],
+        "same_pid_notification_log_order": [
+            {"pid": pid, "operation": op, "id": number, "ms_after_parse": int((t - parses[pid]) * 1000),
+             "order": order(t)}
+            for t, pid, op, number in sorted(notices, key=lambda row: row[0])
+            if pid in parses and t >= parses[pid]
+        ],
+    }
 
 
 def verify(folder):
@@ -191,8 +253,12 @@ def verify(folder):
         result["download_sha256"] = match[2]
         result["matches_prior_candidate"] = match[2] == "c2d331411e770c8b0973e9426b86990ec3426440b311478c2fefcf6a45896236"
     event_file = folder / "dir_events.txt"
+    changes, monitor_times = [], {}
     if event_file.exists():
-        result["update_directory_events"] = directory_events(event_file)
+        changes, monitor_times = directory_trace(event_file)
+        result["update_directory_events"] = changes
+    result["candidate_disappearance"] = candidate_disappearance(
+        poll_segments, start, changes, monitor_times, last_parse_by_pid, notices)
     return result
 
 
