@@ -10,6 +10,8 @@ from PIL import Image
 
 from sample_android_uid_traffic import FIELDS
 
+WARNING_BOX = (207, 1186, 873, 1238)
+WARNING_PIXELS = "bb0f51cdb5eff743a81a4cafb5fe9152b0fc6775f1b9762b645b50caa1e2b281"
 
 def delta(before, after):
     totals = [0] * len(FIELDS)
@@ -115,8 +117,8 @@ def verify_trial(folder, action, back_control=False):
     box = target
     expected = screenshot_region(folder, s, "directory", target)
     if tapped:
-        box = (207, 1186, 873, 1238)
-        expected = "bb0f51cdb5eff743a81a4cafb5fe9152b0fc6775f1b9762b645b50caa1e2b281"
+        box = WARNING_BOX
+        expected = WARNING_PIXELS
     elif action == "back":
         if (not s["after_cover_hint"] or s["after_title_bounds"] != [s["cover_title_bounds"]]
                 or not s["cover_title"] or s["warning_after"]):
