@@ -4771,6 +4771,20 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 私有更新及通知采集分别位于 `reader_update_completion_20261202_045814` 和 `reader_notification_control_20261202_045810`，`notification_click.log` 的 SHA-256 为 `0952ea1725c0fbe016fc4ec7301de325c5b979df3bddbb1084a433b56f0f525e`。运行 `python verify_reader_update_completion.py <更新目录> --notification-control <通知目录>` 可复算。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-02 独立进程中客户端与 Android 读取的证书输入
+
+`Sample verified`。此前的独立测试应用保存了比较函数的布尔结果，没有保存它实际取得的两组证书。这次在云手机上用两个新建的 shell 进程分别采集输入。两个进程均为 UID 2000，使用包名为 `com.dragon.read` 的包上下文和现装 APK 中的读取方法。该版本读取方法所在的 `classes23.dex` 与本地归档逐字节摘要一致，SHA-256 为 `09c8cd146d8bb1bcf6a45583ea4820f67d869915c307b0a57209d11b2f4f47c4`。
+
+| 查询对象 | Android 旧接口证书 SHA-256 前缀 | 客户端读取结果 |
+| --- | --- | --- |
+| 现装 7.2.5.32 的包记录 | `dad61dc4` | `null` |
+| 同一现装 APK 按归档路径读取 | `dad61dc4` | `dad61dc4` |
+| 官方升级包 7.4.7.32 按归档路径读取 | `c6bbd352` | `c6bbd352` |
+
+两份完整 APK 的 SHA-256 已核对。两个新进程的输出逐字节相同，Android 三项结果与 01:41 的包上下文查询一致。这说明在本次 shell 进程中，客户端没有取得现装包证书，而直接调用 Android 包管理器能够取得它。此前测试应用和实际更新进程的输入仍未知，旧报告的 `true` 不能作为“两张证书相等”的证据。本次没有调用比较函数，也未判定应用内更新失败的原因。
+
+私有记录为 `reader_certificate_inputs_20261202_053029/inputs.json` 和 `repeat.json`，SHA-256 均为 `bbd38835adbc8960bdf55b93a26cf9d24636a72a50ddca5aec51e32b11584b92`。复测时将观察程序 DEX 与现装 APK 加入类路径，以 `app_process /system/bin ObserveUpdateCertificateInputs <升级包路径>` 启动新进程。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveUpdateCertificateInputs.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

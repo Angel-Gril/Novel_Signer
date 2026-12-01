@@ -1,0 +1,56 @@
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.os.Looper;
+import java.lang.reflect.Method;
+import java.security.MessageDigest;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Read certificate inputs in a standalone process using the installed reader's package context. */
+public final class ObserveUpdateCertificateInputs {
+    private static Object fingerprints(Signature[] certificates) throws Exception {
+        if (certificates == null) return JSONObject.NULL;
+        JSONArray values = new JSONArray();
+        for (Signature cert : certificates) {
+            StringBuilder hex = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(cert.toByteArray())) {
+                hex.append(String.format("%02x", b & 255));
+            }
+            values.put(hex.toString());
+        }
+        return values;
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length != 1 || !args[0].startsWith("/")) throw new IllegalArgumentException("expected APK path");
+        Looper.prepareMainLooper();
+        Class<?> thread = Class.forName("android.app.ActivityThread");
+        Context system = (Context) thread.getMethod("getSystemContext").invoke(thread.getMethod("systemMain").invoke(null));
+        Context reader = system.createPackageContext("com.dragon.read", 0);
+        PackageManager pm = reader.getPackageManager();
+        PackageInfo installed = pm.getPackageInfo(reader.getPackageName(), PackageManager.GET_SIGNATURES);
+        Class<?> utility = Class.forName("com.bytedance.common.utility.g");
+        Method installedInput = utility.getDeclaredMethod("f", Context.class);
+        Method archiveInput = utility.getDeclaredMethod("d", Context.class, String.class);
+        installedInput.setAccessible(true);
+        archiveInput.setAccessible(true);
+        JSONObject result = new JSONObject().put("context", reader.getPackageName())
+                .put("uid", android.os.Process.myUid()).put("installed_version", installed.versionName);
+        result.put("android_installed", fingerprints(installed.signatures));
+        result.put("reader_installed", fingerprints((Signature[]) installedInput.invoke(null, reader)));
+        JSONArray archives = new JSONArray();
+        for (String path : new String[]{installed.applicationInfo.sourceDir, args[0]}) {
+            PackageInfo archive = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES);
+            if (archive == null || !reader.getPackageName().equals(archive.packageName)) {
+                throw new IllegalStateException("unexpected archive metadata");
+            }
+            archives.put(new JSONObject().put("version", archive.versionName)
+                    .put("android_archive", fingerprints(archive.signatures))
+                    .put("reader_archive", fingerprints((Signature[]) archiveInput.invoke(null, reader, path))));
+        }
+        System.out.println(result.put("archives", archives));
+        System.exit(0);
+    }
+}
