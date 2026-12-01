@@ -4695,6 +4695,14 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 本地对照记录位于 `reader_update_log_routes_20261202_023113`。`sample.log` 的 SHA-256 为 `319a759e99f564d92478de940fe83dfe50187001d82f0fcaf79a5477cf1212e6`。复测时以现装 APK 和对照程序的 DEX 组成类路径，在独立 `app_process` 中运行 `ObserveUpdateLogRoutes`，采集 main 缓冲区的 `UpdateLogControl` 标签，并以程序输出的 PID 过滤。[设备对照程序](../platforms/bytedance/tomato/python/android/ObserveUpdateLogRoutes.java)
 
+### 2026-12-02 更新文件最后一个链接移除后的 Android 归档证书查询
+
+`Sample verified`。在同一 Android 13 云手机先用应用内升级包的临时副本做对照，设备端 SHA-256 与此前保存的 `c2d33141…` 相同。观察程序打开该文件，以 Android 的 `getPackageArchiveInfo(..., GET_SIGNATURES)` 分别查询原路径和自身打开的文件描述符路径。移除目录项前，两次均读到 `com.dragon.read`、7.4.7.32 和同一张旧接口证书 `c6bbd352…`。移除后，原路径查询返回空；同一描述符仍能读到相同的包名、版本和证书。
+
+再在阅读器内执行一次正常更新。独立 shell 进程在最终文件出现时以只读方式打开它，路径消失后进行两次查询。描述符对应的设备号和 inode 一致，链接数从 1 变为 0，大小为 153,523,611 字节。原路径返回空，描述符查询仍与对照一致。本次完整窗口中，最后一条主进程解析日志后 505 毫秒，更新组件尝试发送失败通知；未观察到安装器活动，前后安装会话一致，原章节已恢复。此次未取得阅读器自身证书比较函数的入参或布尔结果，不能据此把应用内失败归因于路径消失。
+
+更新窗口位于 `reader_update_completion_20261202_024532`。配套独立查询记录位于 `reader_after_removal_20261202_024322`，`control.txt` 和 `watch.txt` 的 SHA-256 分别为 `1fd1094d5a246f668e72cd919bb0ae621914bcfa07a48b255429ab900f9174e2`、`a247e7f39cbcf3ec006a5528930b651686883df309f2b6c6d11c2a0dd2fc737d`。编译设备观察程序后，以 `app_process` 运行 `ObserveArchiveAfterRemoval control <临时副本的绝对路径>`，在输出 `opened` 后移除副本；以 `watch` 模式运行时，在路径尚不存在时启动，待 `ready` 后从阅读器启动更新。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveArchiveAfterRemoval.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
