@@ -4799,6 +4799,21 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 原始目录为 `reader_update_completion_20261202_061406` 和 `reader_notification_control_20261202_061402`。运行 `python verify_reader_update_completion.py <更新目录> --notification-progress <通知目录>` 可复算。原有 `--notification-control` 入口对上一组完整权限记录复算出 63.815 秒的失败通知点击间隔。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_completion.py)
 
+### 2026-12-02 升级包清单第 840 行警告与归档查询返回值
+
+`Sample verified`。用 Android Build Tools 35.0.0 的 `aapt2 dump xmltree --file AndroidManifest.xml` 读取完整升级包留样（SHA-256 前缀 `c2d33141`）。清单第 840 行是 `GameCenterSplashActivity` 的 intent-filter，唯一子项是第 841 行的 `android.intent.category.LAUNCHER`，没有 action。06:14 更新窗口的应用日志中，与临时升级包路径匹配的只有第 840 行一条警告；另外两条包解析器警告指向不同的插件归档。这份日志不足以统计阅读器实际调用了几次归档查询。
+
+在同一台 Android 13 云手机，先后将两个只含该二进制清单的测试归档放到同一临时路径。其中一份未签名，另一份使用临时测试证书做 v2 签名。两份清单与完整升级包内的条目逐字节相同，清单 SHA-256 为 `3409926bfbe3117cdf1cb3fcc3589d5add63082c97b92c8938f006c3bab159f0`。分别用标志 0 和 `GET_SIGNATURES` 调用 Android 的 `getPackageArchiveInfo`，每次调用都在同进程、同线程的开始和结束标记之间记录到第 840 行警告。
+
+| 归档 | 查询包信息（标志 0） | 查询包信息及签名 |
+| --- | --- | --- |
+| 仅含清单，未签名 | com.dragon.read，7.4.7.32 | 返回 null |
+| 同一清单，v2 测试签名 | com.dragon.read，7.4.7.32 | 返回同一包名和版本，1 张证书 |
+
+这条警告可以与成功的包信息及证书查询同时出现。四次调用均未执行安装，测试签名只用于对照。阅读器在实际更新期间选择的查询标志、取得的返回值和作出失败判定的条件仍未知。
+
+编译设备对照程序后，以 `app_process /system/bin ObserveArchiveParserCalls --query-flags <归档绝对路径>` 复测，将程序 DEX 置于 CLASSPATH 并采集 main 和 system 日志。原始采集为 `reader_archive_flags_20261202_071649`，两份完整日志 `unsigned-1.log`、`signed-1.log` 的 SHA-256 前缀分别为 `d286d3bf`、`8b018258`。原有单参数模式已在云手机现装 APK 上复测。[设备查询程序](../platforms/bytedance/tomato/python/android/ObserveArchiveParserCalls.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
