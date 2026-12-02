@@ -5005,6 +5005,22 @@ java -Xmx128m -cp "$tools35/lib/apksigner.jar" "$src/ReadApkSignerHistory.java" 
 python -B "$src/test_update_signers.py" $tools35 _android_sdk/platforms/android-33/android.jar
 ```
 
+### 2026-12-03 按阅读器进程核对真实更新的失败日志
+
+`Sample verified`。在 Android 13 云手机的“关于番茄”页发起两次普通更新。第一轮独立日志采到候选包清单第 69 行警告，515.948 毫秒后，阅读器主线程尝试发出失败通知。另一路带关键字的四缓冲区监听漏掉该通知及结束标记，未用它统计缺失的正文。
+
+第二轮按阅读器主进程 PID 流式采集 main 和 system 日志，采集时开放所有标签和级别，另一路单独监听更新组件和临时包解析警告。阅读器进程号及启动时刻在窗口前后一致。点击更新至采集结束之间，按 PID 采集的记录中有 115 行带时间和标签的日志。两路都捕获到指向临时升级包的第 69、840、69、840 行警告，均来自同一工作线程，且逐条时间、进程、线程和正文一致。最后一条警告后 542.664 毫秒，两路均记录到主线程尝试发出编号 2131832594 的失败通知。当时通知已禁用。
+
+在这 115 行中，`sign check error`、` is not a file.`、`wrong_apk`、`fail_reason_download`、`test_invitation_download`、`ApplogService not prepared!` 的文本匹配数均为零。独立监听器可以验证两路共有的事件，无法证明日志系统保留了所有应用事件。此前独立测试应用的原版回调在签名不匹配时报告了具体原因；本次真实更新的回调原因仍缺直接记录。已核对阅读器返回书城首页。
+
+另在同一云手机的两个独立进程上，对签名测试包各执行一次包信息查询和一次旧式证书查询。两次均得到正确包名，前者签名数组未设置，后者读到一张证书。`pm` 跟踪位为 `0x40000`，Perfetto 的 Android 日志数据源记录到八个调用标记，但全部 ftrace 数据中没有 print 事件，轨迹统计报告丢弃两个数据块。无法由该轨迹辨认真实调用点；此前已核对的阅读器签名比较和失败后的取包名调用还都使用了 `GET_SIGNATURES`。对照轨迹摘要前缀为 `5ccc21587d9d`。
+
+有效实机采集为 `reader_pid_window_20261203_051436` 和 `reader_thread_capture_20261203_051438`，进程日志 SHA-256 前缀为 `139ef81ea73b`。从工作区根目录执行下列命令可复算。校验器在临时副本中识别出加入的一条错误正文，并拒绝遗漏失败通知、进程号变更、启动时刻变更和摘要不符的样本。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_process_log.py)
+
+```powershell
+python -B _repo_stage/platforms/bytedance/tomato/python/verify_reader_process_log.py _private_runtime/reader_pid_window_20261203_051436 _private_runtime/reader_thread_capture_20261203_051438
+```
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
