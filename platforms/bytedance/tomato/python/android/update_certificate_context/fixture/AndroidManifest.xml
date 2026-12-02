@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="local.reader.certprobe" android:versionCode="2" android:versionName="2.0">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="33" />
+    <application android:hasCode="false" android:allowBackup="false">
+        <activity android:name="android.app.Activity" android:exported="false">
+            <intent-filter>
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
