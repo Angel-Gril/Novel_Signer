@@ -4927,6 +4927,16 @@ Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“
 
 原始记录位于 `reader_queued_completion_20261203_015909`。两份完整升级包回执的 SHA-256 前缀分别为 `7269b457ad0d`、`c1d976d4b070`，两份缺文件回执为 `4fc065b03fe9`、`5fe8777adf06`。按前述输入准备步骤，在 `RegularUpdateConfig` 的 `am instrument` 命令中加 `-e queuedFailure true`，搭配 `-e candidateContext reader` 或 `-e missingSource true` 复测。默认配置、原直接调用及缺少失败输入的参数检查均已在设备上回归。测试应用和设备暂存文件已清除。[设备对照程序](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java)
 
+### 2026-12-03 更新回调的错误正文进入阅读器默认日志缓存
+
+`Sample verified`。核对云手机现装 7.2.5.32 与本地留样整包 SHA-256 均为 `2aebb1e9…`。在该版本的 `classes15.dex` 中，`ApplogServiceImpl.onEvent` 的七参数重载先判断服务是否就绪。未就绪时调用 Android 错误日志并写固定文本 `ApplogService not prepared!`，已就绪时把含事件 JSON 的参数转交给 `TeaAgent.onEvent`。这是事件服务的字节码路径。本次没有测量真实更新进程的服务就绪状态。
+
+在云手机独立测试应用中显式注册阅读器写入器 `uj2.k`，以原版更新组件的排队入口触发四次失败，每次使用新进程。先从 `LogWrapper` 默认缓存读取级别 6 的两种精确匹配记录，再通过同一写入器发一条独立标签的对照错误。四次的两种初始计数均为零；写入后均能读到一条对照错误，且回调前后该计数均为一。
+
+完整的 7.4.7.32 升级包在阅读器包上下文中检查时，两次回调均使标签 `UpdateHelper`、正文 `sign check error` 的缓存记录从零增至一；同次三个应用事件的原因字段均为该正文。两次缺文件回调的签名错误计数始终为零，三个原因字段均为源路径加 ` is not a file.`。仅对测试进程自己的缓存按标签、级别和正文计数；缺文件对照没有测量其他日志正文。真实阅读器更新当次的写入器及其缓存内容仍未直接取得。
+
+私有采集为 `reader_cached_reason_20261203_022726`。两份升级包回执的 SHA-256 前缀为 `1707ed27c506`、`1ae974a8d244`，两份缺文件回执为 `23dd4ba95686`、`1be4c8bfd76f`。按上一节复测命令再传入 `-e captureReaderLog true` 可复现。关闭该选项的原入口及遗漏排队参数时的拒绝均已在云手机验证。测试应用与设备暂存副本已清理。[设备对照程序](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

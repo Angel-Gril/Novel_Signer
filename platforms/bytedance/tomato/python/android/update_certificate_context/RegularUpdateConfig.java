@@ -19,6 +19,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
@@ -29,6 +30,7 @@ public final class RegularUpdateConfig extends Instrumentation {
     private boolean missingSource;
     private String candidateContext;
     private boolean queuedFailure;
+    private boolean captureReaderLog;
     private final CountDownLatch failureReported = new CountDownLatch(1);
 
     private static Field field(Class<?> type, String name) throws ReflectiveOperationException {
@@ -42,7 +44,23 @@ public final class RegularUpdateConfig extends Instrumentation {
         missingSource = args != null && "true".equals(args.getString("missingSource"));
         candidateContext = args == null ? null : args.getString("candidateContext");
         queuedFailure = args != null && "true".equals(args.getString("queuedFailure"));
+        captureReaderLog = args != null && "true".equals(args.getString("captureReaderLog"));
         start();
+    }
+
+    private static JSONObject cacheCounts(Method readCache) throws Exception {
+        int control = 0;
+        int signatureError = 0;
+        for (Object row : (List<?>) readCache.invoke(null, "default")) {
+            Class<?> record = row.getClass();
+            if (record.getField("level").getInt(row) != android.util.Log.ERROR) continue;
+            Object tag = record.getField("tag").get(row);
+            if (!"ReaderCacheControl".equals(tag) && !"UpdateHelper".equals(tag)) continue;
+            Object message = record.getField("msg").get(row);
+            if ("ReaderCacheControl".equals(tag) && "cache writer ready".equals(message)) control++;
+            if ("UpdateHelper".equals(tag) && "sign check error".equals(message)) signatureError++;
+        }
+        return new JSONObject().put("control_errors", control).put("signature_errors", signatureError);
     }
 
     private JSONObject queueFailure(Class<?> type, Object updater) throws Exception {
@@ -99,6 +117,19 @@ public final class RegularUpdateConfig extends Instrumentation {
             throw new IllegalStateException("expected absent source");
         }
         int before = events.length();
+        Method readCache = null;
+        if (captureReaderLog) {
+            Class<?> logger = loader.loadClass("com.bytedance.common.utility.Logger");
+            Class<?> writer = loader.loadClass("uj2.k");
+            logger.getMethod("registerLogHandler", writer.getSuperclass()).invoke(null,
+                    writer.getDeclaredConstructor().newInstance());
+            readCache = loader.loadClass("com.dragon.read.base.util.LogWrapper")
+                    .getDeclaredMethod("getCachedLogRecordByBiz", String.class);
+            readCache.setAccessible(true);
+            result.put("cache_initial", cacheCounts(readCache));
+            logger.getMethod("e", String.class, String.class).invoke(null, "ReaderCacheControl", "cache writer ready");
+            result.put("cache_before", cacheCounts(readCache));
+        }
         if (queuedFailure) {
             result.put("dispatch", queueFailure(type, updater));
         } else {
@@ -108,6 +139,7 @@ public final class RegularUpdateConfig extends Instrumentation {
             complete.invoke(updater, true, false, null);
         }
         JSONArray received = new JSONArray();
+        if (readCache != null) result.put("cache_after", cacheCounts(readCache));
         for (int i = before; i < events.length(); i++) received.put(events.get(i));
         return result.put("source_absent_after", Files.notExists(from))
                 .put("target_absent_after", Files.notExists(to)).put("events", received);
@@ -121,6 +153,8 @@ public final class RegularUpdateConfig extends Instrumentation {
                 throw new IllegalArgumentException("expected one candidate context or missingSource");
             if (queuedFailure && !missingSource && !"reader".equals(candidateContext))
                 throw new IllegalArgumentException("queuedFailure requires a failure input");
+            if (captureReaderLog && !queuedFailure)
+                throw new IllegalArgumentException("captureReaderLog requires queuedFailure");
             Application app = (Application) getTargetContext().getApplicationContext();
             android.content.pm.PackageInfo reader = app.getPackageManager().getPackageInfo("com.dragon.read", 0);
             String base = reader.applicationInfo.sourceDir;
