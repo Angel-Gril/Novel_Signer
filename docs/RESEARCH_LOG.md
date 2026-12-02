@@ -4917,6 +4917,16 @@ Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“
 
 原始采集为 `reader_thread_capture_20261203_003236` 和 `reader_thread_capture_20261203_003727`；后者线程表及解析日志的 SHA-256 前缀分别为 `1192bc8e72e6`、`4f117b07616c`。可在设备上用 `sh observe_update_threads.sh <阅读器主进程PID>` 采集线程表，另行记录相同运行中 main 和 system 缓冲区的 PackageParser、UpdateHelper 日志。用 `python verify_reader_update_threads.py <采集目录>` 复核。实验结束后已恢复书城首页。[设备采集脚本](../platforms/bytedance/tomato/python/android/observe_update_threads.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_threads.py)
 
+### 2026-12-03 完成任务的执行器与主线程失败消息
+
+`Sample verified`。现装 7.2.5.32 的 `classes15.dex` 中，更新组件初始化时优先使用配置提供的执行器；缺省时把前缀 `/UpdateHelper` 传给线程工厂并建立固定大小的池。下载完成入口 `a0.a(boolean, boolean)` 把 `a0$j` 提交给该执行器。其 `run()` 经过 `a0.t` 进入原版完成方法 `a0.S`。同一组件的消息处理器在初始化时绑定到主 Looper。
+
+在 Android 13 云手机的独立测试应用里，从上述排队入口提交普通下载完成任务。使用阅读器包上下文查询完整 7.4.7.32 升级包的两次试验中，回调生成的三个事件分别在 `errorMsg`、`fail_reason_download`、`error_msg` 中记录 `sign check error`。同一测试应用中的两次缺文件对照在这三处均记录源路径加 ` is not a file.`。四次都使用新进程。每次三个事件均在同一条名为 `/UpdateHelper1` 的线程发出，其调用栈都有原版任务 `a0$j.run`。测试应用的主 Looper 均实际分派了发给原版更新处理器的消息 4，分派 TID 等于进程 PID。调用测试入口、发送事件和分派消息的三条线程互不相同。回调后测试源、目标均缺失。
+
+本次对照解释了真实更新里观察到的后台解析和主线程失败通知。上述两个失败分支都能产生相同的线程及消息特征。真实更新当次的原因字段和删除者仍待直接观测。试验没有测量最后一个事件与消息分派的先后。
+
+原始记录位于 `reader_queued_completion_20261203_015909`。两份完整升级包回执的 SHA-256 前缀分别为 `7269b457ad0d`、`c1d976d4b070`，两份缺文件回执为 `4fc065b03fe9`、`5fe8777adf06`。按前述输入准备步骤，在 `RegularUpdateConfig` 的 `am instrument` 命令中加 `-e queuedFailure true`，搭配 `-e candidateContext reader` 或 `-e missingSource true` 复测。默认配置、原直接调用及缺少失败输入的参数检查均已在设备上回归。测试应用和设备暂存文件已清除。[设备对照程序](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

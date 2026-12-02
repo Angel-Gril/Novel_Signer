@@ -8,7 +8,10 @@ import android.content.res.loader.ResourcesLoader;
 import android.content.res.loader.ResourcesProvider;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.Process;
 import dalvik.system.PathClassLoader;
 import java.io.File;
 import java.lang.reflect.Field;
@@ -16,6 +19,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -23,6 +28,8 @@ import org.json.JSONObject;
 public final class RegularUpdateConfig extends Instrumentation {
     private boolean missingSource;
     private String candidateContext;
+    private boolean queuedFailure;
+    private final CountDownLatch failureReported = new CountDownLatch(1);
 
     private static Field field(Class<?> type, String name) throws ReflectiveOperationException {
         Field value = type.getDeclaredField(name);
@@ -34,7 +41,34 @@ public final class RegularUpdateConfig extends Instrumentation {
         super.onCreate(args);
         missingSource = args != null && "true".equals(args.getString("missingSource"));
         candidateContext = args == null ? null : args.getString("candidateContext");
+        queuedFailure = args != null && "true".equals(args.getString("queuedFailure"));
         start();
+    }
+
+    private JSONObject queueFailure(Class<?> type, Object updater) throws Exception {
+        Handler handler = (Handler) field(type, "e").get(updater);
+        Looper main = Looper.getMainLooper();
+        if (handler.getLooper() != main) throw new IllegalStateException("unexpected update looper");
+        String dispatch = ">>>>> Dispatching to " + handler + " null: 4";
+        CountDownLatch dispatched = new CountDownLatch(1);
+        int[] dispatchTid = new int[1];
+        runOnMainSync(() -> main.setMessageLogging(line -> {
+            if (dispatch.equals(line)) {
+                dispatchTid[0] = Process.myTid();
+                dispatched.countDown();
+            }
+        }));
+        try {
+            type.getMethod("a", boolean.class, boolean.class).invoke(updater, true, false);
+            if (!failureReported.await(10, TimeUnit.SECONDS))
+                throw new IllegalStateException("missing terminal failure event");
+            if (!dispatched.await(10, TimeUnit.SECONDS))
+                throw new IllegalStateException("no main dispatch of failure message 4");
+            return new JSONObject().put("message", 4).put("dispatch_tid", dispatchTid[0])
+                    .put("caller_tid", Process.myTid());
+        } finally {
+            runOnMainSync(() -> main.setMessageLogging(null));
+        }
     }
 
     private JSONObject checkCompletion(Application app, ClassLoader loader, Class<?> type,
@@ -64,11 +98,15 @@ public final class RegularUpdateConfig extends Instrumentation {
         } else if (!Files.notExists(from)) {
             throw new IllegalStateException("expected absent source");
         }
-        Method complete = type.getDeclaredMethod("S", boolean.class, boolean.class,
-                loader.loadClass("com.ss.android.update.x$b"));
-        complete.setAccessible(true);
         int before = events.length();
-        complete.invoke(updater, true, false, null);
+        if (queuedFailure) {
+            result.put("dispatch", queueFailure(type, updater));
+        } else {
+            Method complete = type.getDeclaredMethod("S", boolean.class, boolean.class,
+                    loader.loadClass("com.ss.android.update.x$b"));
+            complete.setAccessible(true);
+            complete.invoke(updater, true, false, null);
+        }
         JSONArray received = new JSONArray();
         for (int i = before; i < events.length(); i++) received.put(events.get(i));
         return result.put("source_absent_after", Files.notExists(from))
@@ -81,6 +119,8 @@ public final class RegularUpdateConfig extends Instrumentation {
             if (candidateContext != null && (missingSource
                     || !(candidateContext.equals("control") || candidateContext.equals("reader"))))
                 throw new IllegalArgumentException("expected one candidate context or missingSource");
+            if (queuedFailure && !missingSource && !"reader".equals(candidateContext))
+                throw new IllegalArgumentException("queuedFailure requires a failure input");
             Application app = (Application) getTargetContext().getApplicationContext();
             android.content.pm.PackageInfo reader = app.getPackageManager().getPackageInfo("com.dragon.read", 0);
             String base = reader.applicationInfo.sourceDir;
@@ -116,7 +156,18 @@ public final class RegularUpdateConfig extends Instrumentation {
                             "package_download_state", "fail_reason_download", "status", "error_msg"}) {
                         if (data.has(key)) observed.put(key, data.get(key));
                     }
-                    events.put(new JSONObject().put("event", args[2]).put("label", args[3]).put("data", observed));
+                    JSONObject event = new JSONObject().put("event", args[2]).put("label", args[3]).put("data", observed);
+                    if (queuedFailure) {
+                        boolean completionTask = false;
+                        for (StackTraceElement frame : Thread.currentThread().getStackTrace())
+                            if (frame.getClassName().equals("com.ss.android.update.a0$j")
+                                    && frame.getMethodName().equals("run")) completionTask = true;
+                        event.put("tid", Process.myTid()).put("thread", Thread.currentThread().getName())
+                                .put("completion_task", completionTask);
+                    }
+                    events.put(event);
+                    if (queuedFailure && "test_invitation_download".equals(args[2]) && "fail".equals(observed.optString("status")))
+                        failureReported.countDown();
                     return null;
                 });
                 register.invoke(null, log, listener);
