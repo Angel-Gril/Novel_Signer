@@ -4937,6 +4937,16 @@ Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“
 
 私有采集为 `reader_cached_reason_20261203_022726`。两份升级包回执的 SHA-256 前缀为 `1707ed27c506`、`1ae974a8d244`，两份缺文件回执为 `23dd4ba95686`、`1be4c8bfd76f`。按上一节复测命令再传入 `-e captureReaderLog true` 可复现。关闭该选项的原入口及遗漏排队参数时的拒绝均已在云手机验证。测试应用与设备暂存副本已清理。[设备对照程序](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java)
 
+### 2026-12-03 真实更新失败与默认日志文件大小的变化
+
+`Sample verified`。在云手机的阅读器 7.2.5.32 中两次从“关于番茄”执行普通更新。Android shell 可以读取阅读器外部目录中最近修改的 `*__com.dragon.read__default.alog.hot` 文件的元数据。其权限为 0600，直接打开读取正文被拒绝。两次观察均未改变文件权限。
+
+第一轮共取得 182 份元数据样本。合并采集保留了候选包解析警告，却遗漏了独立 UpdateHelper 采集器捕获的失败通知。随后一次独立的起始标记测试也未通过，在点击更新前结束。第二轮将 main、system 分开写到设备文件，main 只采集 UpdateHelper、ApplogService、ApplogServiceImpl 和窗口标记，system 采集临时包路径的 PackageParser 警告。
+
+第二轮的首尾标记完整，主进程 PID、UID 和启动时刻在窗口前后一致。主采集和独立监听器记录到相同时间、PID、TID 的失败通知尝试，距本次最后一条第 840 行解析警告 508.600 毫秒。298 份文件样本的设备号、inode 和属主一致。15 秒静置期间采样大小不变，下一次在失败通知后观察到的文件增长为 25,469 字节，两次大小采样给出的保守区间为通知后 12.591926 至 13.267161 秒。所选应用标签在更新窗口中对 `sign check error`、` is not a file.`、`ApplogService not prepared!` 的文本匹配均为零。未取得默认日志正文，文件增长无法说明其中写入了哪种错误，也无法确认这次增长来自更新回调。
+
+第二轮原始记录在 `reader_default_log_20261203_030638`，配套更新窗口为 `reader_thread_capture_20261203_030701`。元数据及 main 日志的 SHA-256 前缀分别为 `ea807f61c1dc`、`9ef407377cf7`。在空的 shell 临时工作目录中启动采集脚本，创建 `stop` 文件结束采样；可用 `python verify_reader_update_log_metadata.py <第二轮采集目录>` 复核两份相邻目录的记录。已返回书城，设备端临时采集目录已清理。[设备采集脚本](../platforms/bytedance/tomato/python/android/observe_update_log_metadata.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_log_metadata.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
