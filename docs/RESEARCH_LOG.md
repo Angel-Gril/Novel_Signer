@@ -5079,6 +5079,20 @@ java -Xmx192m -cp $cp $scanner _private_runtime/cloud_tomato_27043_20261117/toma
 python -B _repo_stage/platforms/bytedance/tomato/python/verify_reader_process_log.py --delayed-errors _private_runtime/reader_pid_window_20261203_064714/rechecked _private_runtime/reader_thread_capture_20261203_064718
 ```
 
+### 2026-12-03 默认 ALog 写入器向 Android 系统日志输出的条件
+
+`Sample verified`。云手机现装 7.2.5.32 的默认写入器通过 `ALog.isInitSuccess()` 判断就绪，将日志交给 `ALog.println` 的 `MSG` 路径。入口检查应用的 ALog 关闭开关、级别、标签过滤和配置。`ALog.setDebug(boolean)` 同时设置 Java 层标志并调用底层 `Log.setSyslog`，已有主线程写入实例时也更新该实例。扫描 27 个 DEX，找到五处直接调用 `ALog.setDebug` 的指令。其中 `uj2.w.s` 和 `uj2.w.y` 都使用 `oy.a.b(context)` 的返回值，该函数在 `Logger.debug()` 为真或渠道名等于 `local_test` 时返回真。真实更新当时的运行值及其他调用点是否执行仍未知。
+
+在 Android 13 云手机上安装独立测试应用，从现装 APK 加载日志代码，使用样本自带的 arm64 `libalog.so`，在测试应用自己的目录初始化 ALog。运行时工厂返回 `com.dragon.read.component.base.NsBaseDependImpl$b`。四个新进程都测得初始化前写入器未就绪、初始化后初始 debug 为 false。每个进程依次设置 false、true、false，核对写入器就绪、debug 标志符合设置、级别 6 的 `UpdateHelper` 标签能通过过滤。每阶段在同一线程调用同一写入方法并同步刷新，测试输入固定为 `sign check error`，前后各写一条有运行编号的 Android 直接日志。
+
+每轮仪器测试结束后在同一个设备 shell 立即回读 main 缓冲区，逐行核对进程、线程、级别、标签、正文和首尾顺序。四轮都捕获六条直接标记，写入器的输出只出现于中间阶段，每轮分别为 0、1、0 条。早先泛用测试标签的首次事后回读缺少对照，另一次合并流监听也缺结束标记，两者均未计入。这组结果解释了关闭系统输出时延长 logcat 采集的局限。错误文字由测试程序传入，本轮没有触发阅读器真实更新，也没有验证实际落盘正文。
+
+私有采集为 `reader_writer_route_20261203_070045/exact`，按顺序四份回执的 SHA-256 前缀为 `4f9a6c012d97`、`ca8c1349d82f`、`77c042af6b4e`、`7a02db9ad81b`。测试包使用本目录清单与 Java 源码，另包含出自同一留样的 `lib/arm64-v8a/libalog.so`。构建时使用 API 33、Build Tools 35.0.0 和独立测试证书。用下列命令获得单轮回执；四轮需分别运行并存成不同文件。在本地用 `verify_reader_writer_visibility.py run1.txt run2.txt run3.txt run4.txt` 复核。测试应用已卸载，阅读器已安装 APK 的 SHA-256 与原留样一致。[设备端对照](../platforms/bytedance/tomato/python/android/alog_writer/WriterProbe.java) · [回执校验器](../platforms/bytedance/tomato/python/verify_reader_writer_visibility.py)
+
+```powershell
+adb shell 'am instrument --user 0 -w local.reader.writerprobe/.WriterProbe; logcat -b main -d -v epoch,usec -s ReaderWriterProbe:E UpdateHelper:E' > run1.txt
+```
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
