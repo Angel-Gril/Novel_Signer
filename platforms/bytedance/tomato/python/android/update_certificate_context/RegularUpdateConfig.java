@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
+import android.os.SystemClock;
 import dalvik.system.PathClassLoader;
 import java.io.File;
 import java.lang.reflect.Field;
@@ -74,8 +75,10 @@ public final class RegularUpdateConfig extends Instrumentation {
         String dispatch = ">>>>> Dispatching to " + handler + " null: 4";
         CountDownLatch dispatched = new CountDownLatch(1);
         int[] dispatchTid = new int[1];
+        long[] dispatchNanos = new long[1];
         runOnMainSync(() -> main.setMessageLogging(line -> {
             if (dispatch.equals(line)) {
+                dispatchNanos[0] = SystemClock.elapsedRealtimeNanos();
                 dispatchTid[0] = Process.myTid();
                 dispatched.countDown();
             }
@@ -87,6 +90,7 @@ public final class RegularUpdateConfig extends Instrumentation {
             if (!dispatched.await(10, TimeUnit.SECONDS))
                 throw new IllegalStateException("no main dispatch of failure message 4");
             return new JSONObject().put("message", 4).put("dispatch_tid", dispatchTid[0])
+                    .put("dispatch_begin_ns", dispatchNanos[0])
                     .put("caller_tid", Process.myTid());
         } finally {
             runOnMainSync(() -> main.setMessageLogging(null));
@@ -210,6 +214,7 @@ public final class RegularUpdateConfig extends Instrumentation {
             if (missingSource || candidateContext != null) {
                 Class<?> log = loader.loadClass("com.service.middleware.applog.ApplogService");
                 Object listener = Proxy.newProxyInstance(loader, new Class<?>[]{log}, (obj, method, args) -> {
+                    long receivedNanos = queuedFailure ? SystemClock.elapsedRealtimeNanos() : 0;
                     if (!method.getName().equals("onEvent") || args.length != 7)
                         throw new UnsupportedOperationException(method.getName());
                     JSONObject data = (JSONObject) args[6];
@@ -224,7 +229,8 @@ public final class RegularUpdateConfig extends Instrumentation {
                         for (StackTraceElement frame : Thread.currentThread().getStackTrace())
                             if (frame.getClassName().equals("com.ss.android.update.a0$j")
                                     && frame.getMethodName().equals("run")) completionTask = true;
-                        event.put("tid", Process.myTid()).put("thread", Thread.currentThread().getName())
+                        event.put("received_ns", receivedNanos)
+                                .put("tid", Process.myTid()).put("thread", Thread.currentThread().getName())
                                 .put("completion_task", completionTask);
                     }
                     events.put(event);

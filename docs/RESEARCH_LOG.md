@@ -5021,6 +5021,23 @@ python -B "$src/test_update_signers.py" $tools35 _android_sdk/platforms/android-
 python -B _repo_stage/platforms/bytedance/tomato/python/verify_reader_process_log.py _private_runtime/reader_pid_window_20261203_051436 _private_runtime/reader_thread_capture_20261203_051438
 ```
 
+### 2026-12-03 原版更新回调分派失败消息与交付原因的先后
+
+`Sample verified`。从云手机现装 7.2.5.32 副本提取 `classes15.dex`，SHA-256 前缀为 `281913a71c0d`。用 Android SDK 的 `apkanalyzer dex code` 查看 `com.ss.android.update.a0` 的 `S(ZZLcom/ss/android/update/x$b;)V`。普通下载完成路径先检查临时文件；文件检查失败会尝试删除该路径并构造路径加 ` is not a file.` 的原因。文件存在且证书比较返回 false 时，回调写入 `wrong_apk=true` 并再次读取包名。随后检查签名不匹配处理开关；该开关开启时才尝试删除临时文件并设置 `sign check error`。两处删除调用都没有检查返回值。普通路径还会检查正式目标是否为文件；最终状态为失败且未取消时，先调用 `sendEmptyMessage(4)`，随后通知状态监听器，再将 `errorMsg` 交给事件服务。有监听器的同步段内若发生未处理异常，异常处理器释放锁并重新抛出。投递消息 4 本身不携带原因正文。
+
+在 Android 13 云手机的独立测试应用中使用原版排队入口，按缺文件、官方升级包、缺文件、官方升级包的顺序运行，每次为独立新进程。升级包只放入测试应用自己的目录，每次回调前核对 SHA-256 为 `c2d33141…`。用设备同一单调时钟分别记录主 Looper 开始分派消息 4 的时刻，以及本地事件接收器进入七参数回调的时刻。四次分派均在主线程，三个事件均来自同一个执行原版完成任务的工作线程。表中是事件接收器入口相对分派开始的微秒数。
+
+| 输入及轮次 | app_update/download | test_package_download_state | test_invitation_download |
+|---|---:|---:|---:|
+| 缺文件 1 | +148.502 | +412.615 | +1174.065 |
+| 官方升级包 1 | +26.241 | +287.134 | +1706.622 |
+| 缺文件 2 | +151.132 | +359.105 | +927.342 |
+| 官方升级包 2 | +24.411 | +288.464 | +1808.384 |
+
+升级包组的三个原因字段均为 `sign check error`，缺文件组均为路径加 ` is not a file.`。两种失败同样能先分派消息再交付原因。这里测到的是独立测试应用的 Looper 和事件接收器；四个时差样本不能用来判别真实阅读器的错误。默认配置入口也已运行成功。测试应用已卸载，设备暂存副本及测试应用外部目录已清除，阅读器已安装 APK 的 SHA-256 仍与现装留样一致。
+
+私有目录为 `reader_update_cfg_20261203_052807`。两份升级包回执摘要前缀为 `a6ecbbbeedea`、`bec48de0c781`，两份缺文件回执为 `da100aa39723`、`251d386e7859`。在上文测试应用的 `RegularUpdateConfig` 入口组合 `-e queuedFailure true` 和 `-e missingSource true` 或 `-e candidateContext reader` 复测。在该采集目录将 `missing1.txt candidate1.txt missing2.txt candidate2.txt` 作为参数传给 `verify_reader_failure_dispatch.py` 可复算纳秒差值。[设备端计时](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java) · [回执校验器](../platforms/bytedance/tomato/python/verify_reader_failure_dispatch.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
