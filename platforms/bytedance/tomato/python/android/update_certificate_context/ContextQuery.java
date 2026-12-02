@@ -8,6 +8,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Bundle;
+import android.util.Log;
 import dalvik.system.PathClassLoader;
 import java.io.File;
 import java.lang.reflect.Method;
@@ -18,6 +19,9 @@ import org.json.JSONObject;
 
 /** Runs only in the control application's own process. */
 public final class ContextQuery extends Instrumentation {
+    private static final String TRACE_TAG = "ReaderQueryControl";
+    private boolean markCandidateCalls;
+
     private static Object fingerprints(Signature[] values) throws Exception {
         if (values == null) return JSONObject.NULL;
         JSONArray out = new JSONArray();
@@ -33,6 +37,7 @@ public final class ContextQuery extends Instrumentation {
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        markCandidateCalls = args != null && "true".equals(args.getString("markCandidateCalls"));
         start();
     }
 
@@ -74,7 +79,21 @@ public final class ContextQuery extends Instrumentation {
                         .put("reader_archive", fingerprints(other)).put("android_archive", fingerprints(info.signatures));
                 if (current != null && current.length > 0 && other != null && other.length > 0
                         && Arrays.equals(current, installed.signatures) && Arrays.equals(other, info.signatures)) {
-                    row.put("reader_comparison", compare.invoke(null, reader, path));
+                    boolean marked = markCandidateCalls && path.equals(candidate.getAbsolutePath());
+                    if (marked) Log.i(TRACE_TAG, "begin compare");
+                    Object equal = compare.invoke(null, reader, path);
+                    if (marked) Log.i(TRACE_TAG, "end compare");
+                    row.put("reader_comparison", equal);
+                    if (marked) {
+                        Method packageName = loader.loadClass("com.ss.android.update.a0")
+                                .getDeclaredMethod("W", Context.class, String.class);
+                        packageName.setAccessible(true);
+                        Log.i(TRACE_TAG, "begin package");
+                        Object name = packageName.invoke(null, reader, path);
+                        Log.i(TRACE_TAG, "end package");
+                        row.put("diagnostic_package", name);
+                        data.put("marked_tid", android.os.Process.myTid());
+                    }
                 }
                 rows.put(row);
             }

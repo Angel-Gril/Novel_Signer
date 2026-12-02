@@ -4885,6 +4885,14 @@ Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“
 
 原始记录位于 `reader_enqueue_20261202_224055`。路径记录与失败通知快照的 SHA-256 前缀分别为 `22d3780c17d4`、`aadfbcd0893e`。运行 `python verify_reader_notification_timing.py <采集目录>` 可复算。首次清理时通知栏尚未呈现目标卡片；随后已单独清除失败通知，并核对通知权限、AppOps、空的阅读器活动通知列表和书城首页选中状态。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_notification_timing.py)
 
+### 2026-12-02 升级包证书比较和包名查询各自触发的清单警告
+
+`Sample verified`。在 Android 13 云手机上，独立测试应用加载现装 7.2.5.32 阅读器的代码，对同一份 7.4.7.32 升级包先比较证书，再读取包名。设备端升级包 SHA-256 前缀为 `c2d33141`。五个新进程的现装包自身比较均返回 true，升级包比较均返回 false，随后包名查询均返回 `com.dragon.read`。
+
+分别采集 main 和 system 缓冲区后，第 2、3、5 次在两个调用的起止标记之间，都分别记录到指向候选包的第 69、840 行警告，两条之前均有第 17 行重复权限警告。校验时要求相同 PID 和日志 TID，此设备日志里的 TID 与测试进程报告的线程号低 16 位一致。第 1 次比较区间只保留第 840 行。第 4 次缺两个中间标记。这两次均未计入完整样本。较早的合并缓冲区试验也有丢行。该结果说明两次不同的读取都能产生同样的警告。实际更新时两次解析各自的调用者、失败判定和临时文件的删除者仍待在阅读器进程中确认。
+
+原始记录位于 `reader_parser_split_20261202_232520`，`main.log` 和 `system.log` 的 SHA-256 前缀分别为 `1523dc00023b`、`e6a9cbe5b4c6`。在测试应用中使用 `am instrument --user 0 -w -e markCandidateCalls true local.reader.certprobe/.ContextQuery` 可启用标记，默认模式仍只做证书对照。对每份返回值运行 `python verify_reader_candidate_calls.py <采集目录>/result-N.txt` 可独立复核。测试应用及其候选包副本已清理。[测试应用](../platforms/bytedance/tomato/python/android/update_certificate_context/ContextQuery.java) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_candidate_calls.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
