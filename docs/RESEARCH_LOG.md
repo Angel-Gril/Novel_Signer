@@ -5055,6 +5055,16 @@ $scanner = '_repo_stage/platforms/bytedance/tomato/python/android/ScanLogCacheRe
 java -Xmx192m -cp $cp $scanner _private_runtime/cloud_tomato_27043_20261117/tomato-7.2.5.32-gadget-27043.apk
 ```
 
+### 2026-12-03 原版更新错误从缓存交付到后台写入器
+
+`Sample verified`。在 Android 13 云手机的独立测试应用中，使用现装 7.2.5.32 的普通更新回调和日志处理器，在测试进程的默认缓存中产生记录。回调结束后通过同一日志入口追加一条结束标记，逐条记下快照中截至该标记的级别、标签和 `getFullMsg()`。测试程序显式调用现装组件 `consumeCacheRecords` 并提供本地测试写入器，保留原版的快照、清空及后台投递逻辑。交付前确认同一列表含结束标记对象；从写入器第一条回调到收到结束标记，每次均检查该对象已从原列表移除，并按顺序核对每条记录的三个字段。这里只检查已观察到的记录及该对象。
+
+四轮各用一个新进程。签名组均先复核测试应用目录中的官方升级包摘要 `c2d33141…`，查询使用阅读器包上下文。两次原版回调都报告 `sign check error`；写入器分别收到截至标记的 14 条记录，其中各有一条级别 6、标签 `UpdateHelper` 的签名错误。其完整正文以 `【LogDelayed->` 开头，以 `】sign check error` 结束，和同一条缓存记录的格式化正文逐字相等。缺文件组两次各收到 12 条记录，签名错误均为零，应用事件仍报告路径加 ` is not a file.`。四轮的交付线程均区别于主线程和调用缓存处理方法的线程；交付后回读的控制错误及签名错误计数均为零。
+
+这四轮同样记录了主 Looper 开始分派消息 4 和首个失败原因事件的时刻。签名和缺文件各有一次事件先到，分别早于分派 0.666 和 0.666 毫秒（按毫秒取三位小数）；另一次均为分派先到。投递失败消息后，两条线程的实际先后可变。本轮使用测试接收器，真实阅读器当次选择的写入器、是否写盘及其失败原因仍缺直接记录。
+
+私有回执位于 `reader_cache_delivery_20261203_061956/final`。签名组回执的 SHA-256 前缀为 `510e8a178089`、`b4b09a506902`，缺文件组为 `aa674f596e1e`、`5d008284b645`。在上述测试应用排队失败及缓存采集入口加 `-e deliverReaderLog true` 复测。对四份回执运行 `verify_reader_failure_dispatch.py --cache-delivery missing1.txt candidate1.txt missing2.txt candidate2.txt` 可复核。默认入口、原缓存入口和缺少前置选项的参数拒绝均已实机验证。测试应用、设备暂存升级包及测试应用的外部目录已清理；阅读器安装包摘要与实验前相同。[设备测试](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java) · [回执校验器](../platforms/bytedance/tomato/python/verify_reader_failure_dispatch.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

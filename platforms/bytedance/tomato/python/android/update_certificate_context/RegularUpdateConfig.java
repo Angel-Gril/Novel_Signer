@@ -20,8 +20,10 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -32,6 +34,7 @@ public final class RegularUpdateConfig extends Instrumentation {
     private String candidateContext;
     private boolean queuedFailure;
     private boolean captureReaderLog;
+    private boolean deliverReaderLog;
     private boolean blockRename;
     private boolean timeDirect;
     private final CountDownLatch failureReported = new CountDownLatch(1);
@@ -48,6 +51,7 @@ public final class RegularUpdateConfig extends Instrumentation {
         candidateContext = args == null ? null : args.getString("candidateContext");
         queuedFailure = args != null && "true".equals(args.getString("queuedFailure"));
         captureReaderLog = args != null && "true".equals(args.getString("captureReaderLog"));
+        deliverReaderLog = args != null && "true".equals(args.getString("deliverReaderLog"));
         blockRename = args != null && "true".equals(args.getString("blockRename"));
         timeDirect = args != null && "true".equals(args.getString("timeDirect"));
         start();
@@ -95,6 +99,68 @@ public final class RegularUpdateConfig extends Instrumentation {
         } finally {
             runOnMainSync(() -> main.setMessageLogging(null));
         }
+    }
+
+    private JSONObject deliverCache(ClassLoader loader, Method readCache) throws Exception {
+        Class<?> sink = loader.loadClass("com.dragon.read.base.depend.j");
+        Class<?> backend = loader.loadClass("com.dragon.read.component.base.NsBaseUtilsDependImpl");
+        Object consumer = backend.getConstructor().newInstance();
+        Method consume = backend.getMethod("consumeCacheRecords", sink, List.class);
+        Method write = sink.getMethod("a", int.class, String.class, String.class);
+        final String marker = "end of cache delivery control";
+        loader.loadClass("com.bytedance.common.utility.Logger").getMethod("e", String.class, String.class)
+                .invoke(null, "ReaderCacheControl", marker);
+        List<?> cache = (List<?>) readCache.invoke(null, "default");
+        List<JSONArray> expected = new ArrayList<>();
+        int signatures = 0, decorated = 0, controls = 0;
+        Object endRecord = null;
+        for (Object row : cache) {
+            Class<?> type = row.getClass();
+            int level = type.getField("level").getInt(row);
+            String tag = (String) type.getField("tag").get(row);
+            String raw = (String) type.getField("msg").get(row);
+            String full = (String) type.getMethod("getFullMsg").invoke(row);
+            expected.add(new JSONArray().put(level).put(tag).put(full));
+            if (level == android.util.Log.ERROR && "UpdateHelper".equals(tag) && "sign check error".equals(raw)) {
+                signatures++;
+                if (full.startsWith("\u3010LogDelayed->") && full.endsWith("\u3011" + raw)) decorated++;
+            }
+            if (level == android.util.Log.ERROR && "ReaderCacheControl".equals(tag)) {
+                if ("cache writer ready".equals(raw)) controls++;
+                if (marker.equals(raw)) {
+                    endRecord = row;
+                    break;
+                }
+            }
+        }
+        if (endRecord == null || controls != 1) throw new IllegalStateException("missing cache control");
+        final Object endOfBatch = endRecord;
+        if (!cache.contains(endOfBatch)) throw new IllegalStateException("marker already removed");
+        LinkedBlockingQueue<JSONArray> received = new LinkedBlockingQueue<>();
+        Object writer = Proxy.newProxyInstance(loader, new Class<?>[]{sink}, (obj, method, args) -> {
+            if (!method.equals(write)) throw new UnsupportedOperationException(method.getName());
+            received.add(new JSONArray().put(args[0]).put(args[1]).put(args[2]).put(Process.myTid())
+                    .put(cache.contains(endOfBatch)));
+            return null;
+        });
+        consume.invoke(consumer, writer, cache);
+        int worker = 0;
+        long deadline = SystemClock.elapsedRealtime() + 10000;
+        for (JSONArray row : expected) {
+            JSONArray observed = received.poll(Math.max(0, deadline - SystemClock.elapsedRealtime()), TimeUnit.MILLISECONDS);
+            if (observed == null || row.getInt(0) != observed.getInt(0)
+                    || !row.get(1).equals(observed.get(1)) || !row.get(2).equals(observed.get(2)))
+                throw new IllegalStateException("cache delivery missing, reordered or changed");
+            if (observed.getBoolean(4)) throw new IllegalStateException("end marker still cached at delivery");
+            int tid = observed.getInt(3);
+            if (tid == Process.myTid() || (worker != 0 && worker != tid))
+                throw new IllegalStateException("unexpected delivery thread");
+            worker = tid;
+        }
+        return new JSONObject().put("records_through_marker", expected.size()).put("worker_tid", worker)
+                .put("caller_tid", Process.myTid()).put("signature_errors", signatures)
+                .put("marker_absent_at_every_delivery", true)
+                .put("delayed_signature_errors", decorated).put("cache_after_delivery", cacheCounts(readCache));
     }
 
     private JSONObject checkCompletion(Application app, ClassLoader loader, Class<?> type,
@@ -168,6 +234,7 @@ public final class RegularUpdateConfig extends Instrumentation {
                     .put("marker_after", Files.isRegularFile(marker));
         }
         if (readCache != null) result.put("cache_after", cacheCounts(readCache));
+        if (deliverReaderLog) result.put("delivery", deliverCache(loader, readCache));
         for (int i = before; i < events.length(); i++) received.put(events.get(i));
         return result.put("source_absent_after", Files.notExists(from))
                 .put("target_absent_after", Files.notExists(to)).put("events", received);
@@ -183,6 +250,8 @@ public final class RegularUpdateConfig extends Instrumentation {
                 throw new IllegalArgumentException("queuedFailure requires a failure input");
             if (captureReaderLog && !queuedFailure)
                 throw new IllegalArgumentException("captureReaderLog requires queuedFailure");
+            if (deliverReaderLog && !captureReaderLog)
+                throw new IllegalArgumentException("deliverReaderLog requires captureReaderLog");
             if (blockRename && (!"reader".equals(candidateContext) || queuedFailure))
                 throw new IllegalArgumentException("blockRename requires a direct reader-context candidate");
             if (timeDirect && (queuedFailure || (!missingSource && candidateContext == null)))
