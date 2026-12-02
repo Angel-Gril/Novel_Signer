@@ -5065,6 +5065,20 @@ java -Xmx192m -cp $cp $scanner _private_runtime/cloud_tomato_27043_20261117/toma
 
 私有回执位于 `reader_cache_delivery_20261203_061956/final`。签名组回执的 SHA-256 前缀为 `510e8a178089`、`b4b09a506902`，缺文件组为 `aa674f596e1e`、`5d008284b645`。在上述测试应用排队失败及缓存采集入口加 `-e deliverReaderLog true` 复测。对四份回执运行 `verify_reader_failure_dispatch.py --cache-delivery missing1.txt candidate1.txt missing2.txt candidate2.txt` 可复核。默认入口、原缓存入口和缺少前置选项的参数拒绝均已实机验证。测试应用、设备暂存升级包及测试应用的外部目录已清理；阅读器安装包摘要与实验前相同。[设备测试](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java) · [回执校验器](../platforms/bytedance/tomato/python/verify_reader_failure_dispatch.py)
 
+### 2026-12-03 真实更新失败后的延迟错误日志窗口
+
+`Sample verified`。在 Android 13 云手机从“关于番茄”两次执行普通更新。首轮独立监听器保留了临时包警告，遗漏失败通知，该轮未计入正文统计。第二轮按阅读器主进程 PID 采集 main、system 两个缓冲区的全部标签和级别，并分别独立监听 main 的 UpdateHelper 和 system 的 PackageParser。更新窗口中有 121 条带时间和标签的进程日志。四条针对临时包的警告及主线程的失败通知尝试在两路逐条匹配；最后一次解析警告到通知相隔 446.836 毫秒。
+
+第二轮在恢复书城时一次 ADB 活动查询失败，驱动已保存窗口和两份独立监听日志，外层采集器保存了完整进程日志及摘要，但遗漏正常结束元数据。随后恢复书城并再次读取进程号、启动时刻和设备 UTC 偏移，均与运行前一致。在单独的 `rechecked` 目录复用原始日志字节，以进程日志最后一条带时间的记录作为保守结束时间。该记录比原更新窗口结束晚 34.196439 秒，延长区间实际读到 177 行。末次核对的现装 APK 摘要仍为 `2aebb1e9…`。
+
+新增离线选项只统计阅读器进程中级别 E、标签 UpdateHelper、正文符合已测格式的记录。普通正文需来自最后一次解析的日志线程号，输出时间处于最后一次警告至失败通知之间。对于延迟正文，输出可在其后并来自后台线程，正文中的毫秒区间必须能全部落在警告和通知之间，且原始时间不能晚于输出时间的毫秒。时间比较使用设备观测到的 `+0800`。前缀为 12 小时制，匹配只说明某个上午或下午的解释与该运行一致，单凭前缀无法排除同日相隔 12 小时的旧记录。两类匹配在有效样本中均为零。观察范围为系统日志，不能据此确定私有日志或真实回调事件的正文。
+
+有效进程记录为 `reader_pid_window_20261203_064714`，原始 `rows` 的 SHA-256 前缀为 `709eb6c48e64`。独立记录为 `reader_thread_capture_20261203_064718`。从工作区根目录运行以下命令复算。新增测试覆盖正午与午夜、UTC 偏移、毫秒边界和不同标签、级别、线程的对照；旧入口对原有采集仍返回 115 行、4 条匹配解析警告、542.664 毫秒。[校验器](../platforms/bytedance/tomato/python/verify_reader_process_log.py) · [回归测试](../platforms/bytedance/tomato/python/test_check_reader_delayed_errors.py)
+
+```powershell
+python -B _repo_stage/platforms/bytedance/tomato/python/verify_reader_process_log.py --delayed-errors _private_runtime/reader_pid_window_20261203_064714/rechecked _private_runtime/reader_thread_capture_20261203_064718
+```
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
