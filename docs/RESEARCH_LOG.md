@@ -4877,6 +4877,14 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 私有记录为 `reader_unlink_control_20261202_222317_969456`，设备端与本地轨迹 SHA-256 均为 `f5268939c542cd6e7b0ddb0b0b737a7dfcb8691c180278f8c73f30af00012193`。使用 `python verify_ftrace_control.py --unlink <采集目录>` 可复算。缺失结束标记、缺少回执、重复 TID、摘要错误四个反例均被拒绝，原有调度对照入口也已回归。[具名线程对照程序](../platforms/bytedance/tomato/python/android/ObserveUnlinkThread.java) · [轨迹校验器](../platforms/bytedance/tomato/python/verify_ftrace_control.py)
 
+### 2026-12-02 临时包路径消失与 Android 创建更新失败通知的先后
+
+`Sample verified`。在云手机 7.2.5.32 阅读器的“关于番茄”页重新触发普通更新，临时允许通知。文件观察器在点击前就绪，采到 `update.apk.part` 的大小为 153,523,611 字节。阅读器前后的主进程 PID、UID 和进程启动时刻相同。系统事件缓冲区记录到 95 条更新进度通知入队事件，事件载荷中的发布方 UID 和 PID 均与主进程一致。该进程的同一线程对临时包路径两次记录清单第 840 行警告。
+
+Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“下载更新失败”。按设备时钟，系统创建这条通知的时间比最后一次解析警告晚 457.775 至 458.776 毫秒，比临时包路径消失晚 8.886 至 15.078 毫秒。时间界限计入路径检查区间、日志的微秒精度及通知创建时间的毫秒精度。此次采集没有保留下失败通知本身的入队事件，因此这条通知只能归到包和 UID；文件移除者和应用作出失败判定的时刻仍未知。
+
+原始记录位于 `reader_enqueue_20261202_224055`。路径记录与失败通知快照的 SHA-256 前缀分别为 `22d3780c17d4`、`aadfbcd0893e`。运行 `python verify_reader_notification_timing.py <采集目录>` 可复算。首次清理时通知栏尚未呈现目标卡片；随后已单独清除失败通知，并核对通知权限、AppOps、空的阅读器活动通知列表和书城首页选中状态。[离线校验器](../platforms/bytedance/tomato/python/verify_reader_notification_timing.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
