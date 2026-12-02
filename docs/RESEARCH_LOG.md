@@ -4909,6 +4909,14 @@ Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“
 
 对真实阅读器主进程的标准 Android 方法采样被系统拒绝，系统报告该版本未开放 shell profiling，输出为 0 字节。独立回调复现了具体失败原因及源、目标的状态，真实更新当次的事件内容与删除者仍缺直接记录。[设备对照程序](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java)
 
+### 2026-12-03 真实更新中解析临时包与处理失败通知的线程
+
+`Sample verified`。在云手机阅读器 7.2.5.32 的“关于番茄”页三次发起普通更新，保持通知权限原状。第一次没有采到目标包的解析警告。第二、三次均在同一个阅读器主进程记录到两次针对 `update.apk.part` 的清单第 69、840 行警告。同一次运行内的两条第 840 行日志都对应同一个非主线程；随后尝试发出失败通知 2131832594 的日志均来自主线程，通知当时已禁用。最后一条解析警告到失败通知日志的设备时间差分别为 525.781 和 470.412 毫秒。
+
+第三次运行在第二条第 840 行警告前后的两份完整线程表中均读到 `/UpdateHelper3`。日志里的 16 位线程号只匹配到一个完整 TID，其 proc 启动时刻也一致。第一次警告前后的样本分别记录 `APM_io-task` 和 `/UpdateHelper3`，无法据此确定第一次警告发生瞬间的线程名。第二次运行中也观察到同一线程先后使用 `APM_io-task` 和 `/UpdateHelper2`。线程名按内核 comm 原样保留。采样间隙内的改名或短暂同号线程仍无法排除。实际失败原因字段和删除临时包的调用者仍未取得。
+
+原始采集为 `reader_thread_capture_20261203_003236` 和 `reader_thread_capture_20261203_003727`；后者线程表及解析日志的 SHA-256 前缀分别为 `1192bc8e72e6`、`4f117b07616c`。可在设备上用 `sh observe_update_threads.sh <阅读器主进程PID>` 采集线程表，另行记录相同运行中 main 和 system 缓冲区的 PackageParser、UpdateHelper 日志。用 `python verify_reader_update_threads.py <采集目录>` 复核。实验结束后已恢复书城首页。[设备采集脚本](../platforms/bytedance/tomato/python/android/observe_update_threads.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_threads.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
