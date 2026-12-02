@@ -4893,6 +4893,22 @@ Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“
 
 原始记录位于 `reader_parser_split_20261202_232520`，`main.log` 和 `system.log` 的 SHA-256 前缀分别为 `1523dc00023b`、`e6a9cbe5b4c6`。在测试应用中使用 `am instrument --user 0 -w -e markCandidateCalls true local.reader.certprobe/.ContextQuery` 可启用标记，默认模式仍只做证书对照。对每份返回值运行 `python verify_reader_candidate_calls.py <采集目录>/result-N.txt` 可独立复核。测试应用及其候选包副本已清理。[测试应用](../platforms/bytedance/tomato/python/android/update_certificate_context/ContextQuery.java) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_candidate_calls.py)
 
+### 2026-12-03 普通下载完成回调自行报告升级包签名错误
+
+`Sample verified`。在 Android 13 云手机上，独立测试应用使用现装 7.2.5.32 阅读器的普通更新配置，在自己的目录中执行原版下载完成回调。每次回调前核对输入 SHA-256，确认源文件存在、目标缺失、签名不匹配处理已启用。各次使用新进程和本地事件接收器。测试程序仅在“阅读器”组将更新组件的上下文字段设为通过 Android 取得的阅读器包上下文，回调仍在独立测试应用中执行。六次回调均未向组件传入失败文本。
+
+| 查询使用的包上下文 | 输入文件 | 两次回调的结果 |
+| --- | --- | --- |
+| 测试应用 | 7.4.7.32 升级包 | `success=1`，源路径消失，目标与输入的 SHA-256 一致 |
+| 阅读器 | 同一份 7.4.7.32 升级包 | `success=0`、`wrong_apk=true`、`apk_package=com.dragon.read`，源和目标均缺失 |
+| 阅读器 | 7.2.5.32 现装 APK 副本 | `success=1`，源路径消失，目标与输入的 SHA-256 一致 |
+
+失败组的两次回调中，`app_update/download.errorMsg`、`test_package_download_state.fail_reason_download`、`test_invitation_download.error_msg` 均记录 `sign check error`。同一测试入口的缺文件对照则记录源路径加 ` is not a file.`。首次准备缺文件对照时，ADB 创建的空目录归 shell 所有，测试应用无法确认目标缺失，回调未执行。移除空目录、由应用自行创建后，缺文件对照通过。
+
+原始结果在 `reader_callback_reason_20261202_235415`，两份签名失败回执 `run-5-reader.txt`、`run-6-reader.txt` 的 SHA-256 前缀为 `2dba9f84f6ca`、`95c9f535548e`。复测时先运行缺文件对照以创建目录，将输入副本放入测试应用自己的 `files/update/update.apk.part`，使用 `am instrument --user 0 -w -e candidateContext reader local.reader.certprobe/.RegularUpdateConfig`；将参数值改为 `control` 可保留初始化时的查询上下文。成功组每次核对并移走正式输出后再做下一次。测试应用及设备暂存副本已清理。
+
+对真实阅读器主进程的标准 Android 方法采样被系统拒绝，系统报告该版本未开放 shell profiling，输出为 0 字节。独立回调复现了具体失败原因及源、目标的状态，真实更新当次的事件内容与删除者仍缺直接记录。[设备对照程序](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

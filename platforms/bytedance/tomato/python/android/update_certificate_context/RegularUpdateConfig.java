@@ -3,6 +3,7 @@ package local.reader.certprobe;
 import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
+import android.content.Context;
 import android.content.res.loader.ResourcesLoader;
 import android.content.res.loader.ResourcesProvider;
 import android.os.Build;
@@ -21,6 +22,7 @@ import org.json.JSONObject;
 /** Observe a newly initialized updater inside the control application. */
 public final class RegularUpdateConfig extends Instrumentation {
     private boolean missingSource;
+    private String candidateContext;
 
     private static Field field(Class<?> type, String name) throws ReflectiveOperationException {
         Field value = type.getDeclaredField(name);
@@ -31,10 +33,11 @@ public final class RegularUpdateConfig extends Instrumentation {
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         missingSource = args != null && "true".equals(args.getString("missingSource"));
+        candidateContext = args == null ? null : args.getString("candidateContext");
         start();
     }
 
-    private static JSONObject checkMissingSource(Application app, ClassLoader loader, Class<?> type,
+    private JSONObject checkCompletion(Application app, ClassLoader loader, Class<?> type,
             Object updater, File source, File target, JSONArray events) throws Exception {
         Path root = app.getExternalFilesDir(null).getCanonicalFile().toPath();
         Path work = root.resolve("update");
@@ -43,7 +46,24 @@ public final class RegularUpdateConfig extends Instrumentation {
         if (!from.equals(work.resolve("update.apk.part")) || !to.equals(work.resolve("update.apk")))
             throw new IllegalStateException("unexpected destination for the control");
         Files.createDirectories(work);
-        if (!Files.notExists(from) || !Files.notExists(to)) throw new IllegalStateException("expected absent files");
+        if (!Files.notExists(to)) throw new IllegalStateException("expected absent target");
+        JSONObject result = new JSONObject();
+        if (candidateContext != null) {
+            if (!Files.isRegularFile(from) || !field(type, "a").getBoolean(updater))
+                throw new IllegalStateException("need regular input and enabled signature rejection");
+            android.content.pm.PackageInfo archive = app.getPackageManager().getPackageArchiveInfo(from.toString(), 0);
+            if (archive == null || !"com.dragon.read".equals(archive.packageName))
+                throw new IllegalStateException("expected reader archive");
+            // Both runs use paths initialized in this control application's own storage.
+            Field query = field(type, "d");
+            if (candidateContext.equals("reader"))
+                query.set(updater, app.createPackageContext("com.dragon.read", 0));
+            result.put("query_package", ((Context) query.get(updater)).getPackageName())
+                    .put("candidate_version", archive.versionName)
+                    .put("bytes_before", Files.size(from));
+        } else if (!Files.notExists(from)) {
+            throw new IllegalStateException("expected absent source");
+        }
         Method complete = type.getDeclaredMethod("S", boolean.class, boolean.class,
                 loader.loadClass("com.ss.android.update.x$b"));
         complete.setAccessible(true);
@@ -51,13 +71,16 @@ public final class RegularUpdateConfig extends Instrumentation {
         complete.invoke(updater, true, false, null);
         JSONArray received = new JSONArray();
         for (int i = before; i < events.length(); i++) received.put(events.get(i));
-        return new JSONObject().put("source_absent_after", Files.notExists(from))
+        return result.put("source_absent_after", Files.notExists(from))
                 .put("target_absent_after", Files.notExists(to)).put("events", received);
     }
 
     @Override public void onStart() {
         Bundle report = new Bundle();
         try {
+            if (candidateContext != null && (missingSource
+                    || !(candidateContext.equals("control") || candidateContext.equals("reader"))))
+                throw new IllegalArgumentException("expected one candidate context or missingSource");
             Application app = (Application) getTargetContext().getApplicationContext();
             android.content.pm.PackageInfo reader = app.getPackageManager().getPackageInfo("com.dragon.read", 0);
             String base = reader.applicationInfo.sourceDir;
@@ -82,7 +105,7 @@ public final class RegularUpdateConfig extends Instrumentation {
             Method register = services.getMethod("registerService", Class.class, Object.class);
             register.invoke(null, common, context);
             JSONArray events = new JSONArray();
-            if (missingSource) {
+            if (missingSource || candidateContext != null) {
                 Class<?> log = loader.loadClass("com.service.middleware.applog.ApplogService");
                 Object listener = Proxy.newProxyInstance(loader, new Class<?>[]{log}, (obj, method, args) -> {
                     if (!method.getName().equals("onEvent") || args.length != 7)
@@ -108,7 +131,8 @@ public final class RegularUpdateConfig extends Instrumentation {
                     .put("context", app.getPackageName()).put("source", source.getName())
                     .put("target", target.getName()).put("same_directory", target.getParentFile().equals(source.getParentFile()))
                     .put("reject_signature_mismatch", field(type, "a").getBoolean(updater));
-            if (missingSource) result.put("completion", checkMissingSource(app, loader, type, updater, source, target, events));
+            if (missingSource || candidateContext != null)
+                result.put("completion", checkCompletion(app, loader, type, updater, source, target, events));
             report.putString("result", result.toString());
             finish(Activity.RESULT_OK, report);
         } catch (Exception | LinkageError e) {
