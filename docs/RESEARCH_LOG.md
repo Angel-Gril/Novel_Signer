@@ -4839,6 +4839,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 私有采集位于 `reader_package_query_20261202_162807`。其中 `one.json`、`app/first.txt`、`app/second.txt` 的 SHA-256 前缀分别为 `9df96c6a`、`6fe2958f`、`94d3195d`。独立 shell 查询可使用 `ObserveUpdateCertificateInputs --installed-stack`。测试应用在自己的外部文件目录读取 `candidate.apk`，运行入口为 `am instrument --user 0 -w local.reader.certprobe/.ContextQuery`。[独立查询程序](../platforms/bytedance/tomato/python/android/ObserveUpdateCertificateInputs.java) · [测试应用](../platforms/bytedance/tomato/python/android/update_certificate_context/ContextQuery.java)
 
+### 2026-12-02 阅读器日志写入器对签名错误可见性的影响
+
+`Sample verified`。在 Android 13 云手机上，以两个独立 shell 进程加载现装 APK（整包 SHA-256 前缀 `2aebb1e9`）。每次都先用 Android 的 `Log.e` 和更新组件使用的双参数 `Logger.e` 发送带测试标签的消息，两条错误均在 logcat 可见。随后注册现装代码中的 `uj2.k` 写入器，日志级别在注册前后均为 4。再次发送时，同线程的 Android 直接错误和阶段结束标记都可见，实时采集没有记录测试标签的 `Logger.e` 消息。
+
+对同一测试进程的 `LogWrapper` 默认缓存按标签、消息正文和级别核对。发送前没有两条目标记录，发送后各出现一次，警告为级别 5，错误为级别 6。两次新进程结果一致。通过这条写入路径，系统日志缺少错误行时，应用仍可能已经记录了错误。此处观察到的是测试消息。真实更新进程当时选用的写入器、应用日志及最终失败原因仍未取得。
+
+从书城进入“我的”→设置→“反馈与帮助”，实际显示“客服中心”。首页截图可见功能许愿、广告反馈、服务记录、常见问题和在线咨询，未展示此次更新的失败详情。随后返回并确认书城标签恢复为选中。本轮没有再次下载升级包。
+
+私有采集位于 `reader_update_help_20261202_164641`。两份缓存记录 `cache1.stdout`、`cache2.stdout` 的 SHA-256 前缀为 `de1d2ee19d44`、`e1735afd6676`，配对实时日志前缀为 `daa44edeb88a`、`8515ad739981`。复测时先以 logcat 采集 main 缓冲区的 `UpdateLogControl` 标签，将观察程序 DEX 与现装 APK 加入 CLASSPATH，再运行 `app_process /system/bin ObserveUpdateLogRoutes --reader-handler`。两次各核对八条同线程记录；原有无参数模式核对十三条。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveUpdateLogRoutes.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
