@@ -4869,6 +4869,14 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 本地采集为 `reader_regular_config_20261202_213736`。完整留样对照 `completed-1.txt` 与缺失文件对照 `missing-1.txt` 的 SHA-256 前缀分别为 `0f3065ef092e` 和 `534e815aa715`。归档观察程序默认只读普通配置，以 `am instrument --user 0 -w -e missingSource true local.reader.certprobe/.RegularUpdateConfig` 复测缺失文件事件。测试应用已卸载，设备上的临时留样已清除。[设备对照程序](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java)
 
+### 2026-12-02 云手机跟踪文件删除的对照结果
+
+`Sample verified`。在 Android 13 云手机上，于 shell 本地目录和阅读器外部文件目录分别创建独立临时子目录。每处开三个具名线程，各用 Java 的 `File.delete()` 删除自己创建的文件。每个线程从自身的 proc 记录核对线程名，并记录进程号、TID、设备号和 inode。六次删除均返回 true，六个路径随后均确认缺失。设备上的对照目录已清理。
+
+同一份 Perfetto v25 轨迹收到了五条开始标记和五条结束标记。线程退出跟踪点成功启用，整份轨迹有 156 条退出记录；其中与这六个线程名称匹配的记录为零，与六个 TID 匹配的记录也为零。Perfetto 在轨迹内明确报告 `syscalls/sys_enter_unlinkat`、`syscalls/sys_exit_unlinkat`、`ext4/ext4_unlink_enter` 和 `ext4/ext4_unlink_exit` 均启用失败。采集期间读回的四个启用位也都为 0，轨迹缓冲区没有块覆盖或丢弃。另一次尝试在开始前即被设备的配置解析器拒绝，原因是不识别 `syscall_events` 字段。这些结果限定于本设备和本次配置。此途径未能把已知删除与线程关联，本轮没有重新下载升级包，真实更新的删除者仍未知。
+
+私有记录为 `reader_unlink_control_20261202_222317_969456`，设备端与本地轨迹 SHA-256 均为 `f5268939c542cd6e7b0ddb0b0b737a7dfcb8691c180278f8c73f30af00012193`。使用 `python verify_ftrace_control.py --unlink <采集目录>` 可复算。缺失结束标记、缺少回执、重复 TID、摘要错误四个反例均被拒绝，原有调度对照入口也已回归。[具名线程对照程序](../platforms/bytedance/tomato/python/android/ObserveUnlinkThread.java) · [轨迹校验器](../platforms/bytedance/tomato/python/verify_ftrace_control.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
