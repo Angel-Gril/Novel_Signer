@@ -5093,6 +5093,20 @@ python -B _repo_stage/platforms/bytedance/tomato/python/verify_reader_process_lo
 adb shell 'am instrument --user 0 -w local.reader.writerprobe/.WriterProbe; logcat -b main -d -v epoch,usec -s ReaderWriterProbe:E UpdateHelper:E' > run1.txt
 ```
 
+### 2026-12-03 现装渠道与 ALog 初始化条件的实机对照
+
+`Sample verified`。在 Android 13 云手机的独立测试应用中，以阅读器包上下文直接读取现装 7.2.5.32 的 `assets/ss.properties`，其中 `meta_umeng_channel` 为 `update_64`。同一上下文传给原版属性读取器和新建的 `SingleAppContext`，两者分别返回 `update_64`。字节码显示，`SingleAppContext.getChannel()` 优先返回非空的运行时模拟渠道，否则返回初始化的渠道。测试在自己的进程注册新建的公共上下文服务，并核对原版判断函数使用的查询入口返回同一个对象。
+
+四次独立进程均测得初始 `Logger` 级别为 4，渠道与 `local_test` 的比较为假，供 `uj2.w.s` 和 `uj2.w.y` 使用的原版 ALog 初始化条件也为假。只在测试进程依次设为 4、3、2，`Logger.debug()` 和初始化条件均依次返回假、真、真；恢复 4 后条件再次为假。原有写入器测试另起新进程复测，系统输出关闭、开启、再次关闭时分别捕获 0、1、0 条目标错误。
+
+现装包 27 个 DEX 中有两处直接调用 `Logger.setLogLevel(2)`。`ZLinkHelper.c` 需要主进程且上述条件已为真；`i81.a.c` 的方法体直接设为 2，其两个直接调用处分别检查 `DebugManager.isDebugBuild()` 和一项配置读取值是否等于字符串 `true`。本轮没有执行真实更新，也没有读取真实更新进程中的模拟渠道、日志级别或 ALog 最终状态。
+
+原始回执位于 `reader_log_gate_20261203_073810`，四份渠道测试回执 SHA-256 前缀依次为 `b2877ac2cebc`、`855a941c8ffb`、`3aa61c6fd759`、`6258aba62af5`。使用上一节的测试包构建流程，按以下命令各启动一次新进程并分别保存回执。在采集目录用 `verify_reader_writer_visibility.py --gate run1.txt run2.txt run3.txt run4.txt` 复核。测试应用已卸载，阅读器安装包摘要仍与留样一致。[设备端对照](../platforms/bytedance/tomato/python/android/alog_writer/WriterProbe.java) · [回执校验器](../platforms/bytedance/tomato/python/verify_reader_writer_visibility.py)
+
+```powershell
+adb shell am instrument --user 0 -w -e inspectGate true local.reader.writerprobe/.WriterProbe > run1.txt
+```
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
