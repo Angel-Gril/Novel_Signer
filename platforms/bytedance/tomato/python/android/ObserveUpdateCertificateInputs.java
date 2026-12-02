@@ -4,6 +4,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Looper;
 import android.util.Log;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.security.MessageDigest;
 import org.json.JSONArray;
@@ -24,10 +25,30 @@ public final class ObserveUpdateCertificateInputs {
         return values;
     }
 
+    private static JSONObject packageQuery(Class<?> utility, PackageManager pm, String name) throws Exception {
+        Method lookup = utility.getDeclaredMethod("b", PackageManager.class, String.class, int.class);
+        lookup.setAccessible(true);
+        JSONObject result = new JSONObject();
+        try {
+            PackageInfo info = (PackageInfo) lookup.invoke(null, pm, name, PackageManager.GET_SIGNATURES);
+            result.put("signatures", info == null ? JSONObject.NULL : fingerprints(info.signatures));
+        } catch (InvocationTargetException wrapper) {
+            Throwable cause = wrapper.getCause();
+            result.put("exception", cause.getClass().getName()).put("message", cause.getMessage());
+            JSONArray frames = new JSONArray();
+            for (StackTraceElement frame : cause.getStackTrace()) {
+                frames.put(frame.getClassName() + "." + frame.getMethodName());
+            }
+            result.put("frames", frames);
+        }
+        return result;
+    }
+
     public static void main(String[] args) throws Exception {
-        boolean installedOnly = args.length == 1 && args[0].equals("--installed-only");
+        boolean captureQuery = args.length == 1 && args[0].equals("--installed-stack");
+        boolean installedOnly = captureQuery || (args.length == 1 && args[0].equals("--installed-only"));
         if (!installedOnly && (args.length != 1 || !args[0].startsWith("/"))) {
-            throw new IllegalArgumentException("expected APK path or --installed-only");
+            throw new IllegalArgumentException("expected APK path, --installed-only or --installed-stack");
         }
         Looper.prepareMainLooper();
         Class<?> thread = Class.forName("android.app.ActivityThread");
@@ -47,6 +68,7 @@ public final class ObserveUpdateCertificateInputs {
         result.put("reader_installed", fingerprints((Signature[]) installedInput.invoke(null, reader)));
         if (installedOnly) {
             Log.i("ReaderInstalledQuery", "end");
+            if (captureQuery) result.put("package_query", packageQuery(utility, pm, reader.getPackageName()));
             System.out.println(result);
             System.exit(0);
         }

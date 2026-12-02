@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="local.reader.certprobe">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="33" />
+    <queries>
+        <package android:name="com.dragon.read" />
+    </queries>
+    <application android:label="Certificate query control" android:allowBackup="false" />
+    <instrumentation android:name=".ContextQuery"
+        android:targetPackage="local.reader.certprobe" />
+</manifest>

@@ -4824,6 +4824,21 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 原始采集位于 `reader_digest_readability_20261202_160657`，`readability.txt` 和 `repeat.txt` 的 SHA-256 均为 `f99e1e21db78e2e28c2c8f5434ad4811b2f69120555a2a536294fb1445d5266e`。以观察程序 DEX 和现装 APK 组成 CLASSPATH，运行 `app_process /system/bin ObserveUpdateFileEvents <shell可设置权限的临时目录> --digest-readability` 可复测。原有普通模式和 `--destination-digest` 均已实机回归。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveUpdateFileEvents.java)
 
+### 2026-12-02 具备应用上下文时原版比较函数对升级包返回 false
+
+`Sample verified`。两个独立 shell 进程使用现装 APK 的读取方法查询现装证书，均得到 null，而同一进程直接向 Android 包管理器查询时均取得一张证书。在每个进程中，另以相同参数调用该读取方法使用的包记录查询函数，取得完整异常栈。两个进程均从 `App.context()` 抛出“App has not been initialized”，经过 `l15.a.b`、`l15.a.a` 到达包记录查询函数。设备端读取的 `classes23.dex` 的 SHA-256 与本地分析样本一致。
+
+在同一台 Android 13 云手机上，临时安装一个无网络权限的独立测试应用。以该应用自己的 Android Application 初始化现装阅读器代码所用的应用上下文，再以阅读器包名向原版方法查询。初始化前，两次读取现装证书都得到 null；初始化后，两次均得到与 Android 相同的现装证书。读取版本 7.2.5.32 的现装文件和版本 7.4.7.32 的完整官方升级包前，已在设备上分别核对整包 SHA-256（前缀 `2aebb1e9`、`c2d33141`）。在两个不同进程、同一测试 UID 中分别取得下表结果。
+
+| 用于比较的归档 | 现装包记录证书 | 客户端及 Android 读取的归档证书 | 原版比较函数 |
+| --- | --- | --- | --- |
+| 现装 7.2.5.32 | dad61dc4… | dad61dc4… | true |
+| 官方升级包 7.4.7.32 | dad61dc4… | c6bbd352… | false |
+
+证书列为旧接口 `GET_SIGNATURES` 返回的证书 SHA-256 前缀。两份归档的证书已逐项与早先的独立 Android 结果核对。这次复现了签名不匹配返回 false 的条件。阅读器真实更新进程的比较返回值及删除调用仍缺少同一次运行的记录。完成后已核对测试包卸载和升级包测试副本清除。
+
+私有采集位于 `reader_package_query_20261202_162807`。其中 `one.json`、`app/first.txt`、`app/second.txt` 的 SHA-256 前缀分别为 `9df96c6a`、`6fe2958f`、`94d3195d`。独立 shell 查询可使用 `ObserveUpdateCertificateInputs --installed-stack`。测试应用在自己的外部文件目录读取 `candidate.apk`，运行入口为 `am instrument --user 0 -w local.reader.certprobe/.ContextQuery`。[独立查询程序](../platforms/bytedance/tomato/python/android/ObserveUpdateCertificateInputs.java) · [测试应用](../platforms/bytedance/tomato/python/android/update_certificate_context/ContextQuery.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
