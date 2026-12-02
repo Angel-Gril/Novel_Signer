@@ -5,7 +5,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /** Run with app_process on Android 13. The argument is a writable parent directory. */
@@ -76,12 +78,38 @@ public final class ObserveUpdateFileEvents {
         }
     }
 
+    private static void checkDigestReadability(Path parent, Method md5Hex) throws Exception {
+        Path fixture = Files.createTempFile(parent, "update-digest-", ".bin");
+        try {
+            Files.write(fixture, new byte[]{1, 2, 3});
+            File file = fixture.toFile();
+            for (String mode : new String[]{"rw-------", "---------", "rw-------"}) {
+                Files.setPosixFilePermissions(fixture, PosixFilePermissions.fromString(mode));
+                boolean readable = file.canRead();
+                String digest = (String) md5Hex.invoke(null, file);
+                boolean regular = file.isFile();
+                System.out.println("mode=" + mode + " readable=" + readable + " md5=" + digest
+                        + " is_file=" + regular);
+                String expected = readable ? "5289df737df57326fcdd22597afb1fac" : null;
+                if (readable != mode.startsWith("r") || !regular || !Objects.equals(expected, digest))
+                    throw new IOException("unexpected file permission or digest result");
+            }
+        } finally {
+            Files.deleteIfExists(fixture);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
-        if (args.length < 1 || args.length > 2 || (args.length == 2 && !args[1].equals("--destination-digest")))
-            throw new IllegalArgumentException("expected PARENT [--destination-digest]");
+        if (args.length < 1 || args.length > 2 || (args.length == 2
+                && !(args[1].equals("--destination-digest") || args[1].equals("--digest-readability"))))
+            throw new IllegalArgumentException("expected PARENT [--destination-digest | --digest-readability]");
         Path parent = Paths.get(args[0]).toAbsolutePath();
         Method md5Hex = args.length == 1 ? null : Class.forName("com.bytedance.common.utility.DigestUtils")
                 .getMethod("md5Hex", File.class);
+        if (args.length == 2 && args[1].equals("--digest-readability")) {
+            checkDigestReadability(parent, md5Hex);
+            return;
+        }
         for (String op : new String[]{"rename-success", "rename-failure", "delete"}) run(parent, op, md5Hex);
     }
 }

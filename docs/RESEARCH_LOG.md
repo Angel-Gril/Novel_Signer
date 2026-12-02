@@ -4814,6 +4814,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 编译设备对照程序后，以 `app_process /system/bin ObserveArchiveParserCalls --query-flags <归档绝对路径>` 复测，将程序 DEX 置于 CLASSPATH 并采集 main 和 system 日志。原始采集为 `reader_archive_flags_20261202_071649`，两份完整日志 `unsigned-1.log`、`signed-1.log` 的 SHA-256 前缀分别为 `d286d3bf`、`8b018258`。原有单参数模式已在云手机现装 APK 上复测。[设备查询程序](../platforms/bytedance/tomato/python/android/ObserveArchiveParserCalls.java)
 
+### 2026-12-02 手动更新完成时 MD5 的用途与文件可读性
+
+`Sample verified`。直接读取云手机现装 APK 的 `classes15.dex`，SHA-256 与分析样本一致（`281913a7…`）。在手动更新完成方法 `a0.S` 中，到达改名后的摘要处理时，`DigestUtils.md5Hex(File)` 的结果只用来判断是否写入更新事件的 `md5` 字段。写入方法调用 `JSONObject.put`。结果为空或非空，两条路径都汇合到对正式目标文件的 `isFile()` 检查；这段代码没有读取预期摘要或比较两个 MD5。后台更新包校验方法 `a0.G` 另有 `equalsIgnoreCase` 比较和 `checkBgDownloadApkValid: md5 not match` 日志。
+
+在 `a0.S` 的普通更新路径，临时包已通过普通文件检查并进入签名比较后，方法内唯一直接对这个临时包调用 `delete()` 的位置在签名检查失败处理中。另有源文件检查失败时的较早删除调用。仅凭目录项消失或摘要为空，仍无法确认哪次调用实际发生，也无法将删除归属到阅读器进程。
+
+在同一台 Android 13 云手机上以 shell UID 2000 加载现装 APK 的原版摘要函数。在 shell 私有临时目录对同一个三字节普通文件依次设置权限 0600、0000、0600。三次 `File.isFile()` 均为 true；两次可读阶段得到相同的正确 MD5，不可读阶段得到 null。在新进程重复三阶段实验，输出逐字节一致。此试验只改动测试文件的权限。此前在目标路径缺失或目标为目录时，得到的是 MD5 为 null 且 `isFile()` 为 false。
+
+原始采集位于 `reader_digest_readability_20261202_160657`，`readability.txt` 和 `repeat.txt` 的 SHA-256 均为 `f99e1e21db78e2e28c2c8f5434ad4811b2f69120555a2a536294fb1445d5266e`。以观察程序 DEX 和现装 APK 组成 CLASSPATH，运行 `app_process /system/bin ObserveUpdateFileEvents <shell可设置权限的临时目录> --digest-readability` 可复测。原有普通模式和 `--destination-digest` 均已实机回归。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveUpdateFileEvents.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
