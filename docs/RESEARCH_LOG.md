@@ -4955,6 +4955,22 @@ Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“
 
 独立对照位于 `reader_rename_completion_20261203_032809`，失败对照两份回执的 SHA-256 前缀为 `b76fee66fe56`、`e9b6936d5ddb`。运行直接完成入口时，使用现装 APK 副本、`-e candidateContext reader` 和 `-e blockRename true` 可复测目标占用；测试目录中的标记及源包要先清理再复测。实机采集为 `reader_thread_capture_20261203_033123`，`path-types` 摘要前缀为 `7f29bc04eccc`。在独立采集目录运行 `sh observe_update_threads.sh <阅读器主进程PID> --sample-path-types` 可记录两次 stat 的设备时间区间及结果。测试应用和副本已清理，阅读器已返回书城。[完成回调对照](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java) · [路径采样脚本](../platforms/bytedance/tomato/python/android/observe_update_threads.sh)
 
+### 2026-12-03 完整下载完成回调中捕获的升级包解析警告组数
+
+`Sample verified`。在云手机独立测试应用里，为 7.2.5.32 原版直接完成回调单独记录设备墙钟起止毫秒、单调时钟耗时和执行线程号。准备阶段的版本查询在计时之前。离线统计仅取调用区间内部的完整毫秒，按 PID、日志 TID、临时包路径和版本清单行号匹配。完整组依次由重复权限、queries 和无 action 警告组成。以下数量为捕获值。
+
+| 输入与条件 | 回调结果 | 两轮各自捕获到的完整组 |
+| --- | --- | --- |
+| 7.4.7.32 升级包，阅读器包上下文 | 三处原因均为 `sign check error`，源和目标随后均缺失 | 2、2，行号 17、69、840 |
+| 7.2.5.32 现装包副本，目标被非空目录占用 | 只报告 `success=0`，源包保留 | 1、1，行号 22、74、1299 |
+| 同一现装包副本，目标为空 | `success=1`，正式文件与输入哈希一致 | 第一轮只捕获第 22、74 行，第二轮捕获 1 组 |
+
+签名组和改名受阻组在回调之前均各捕获一次完整的准备阶段查询，已从表中扣除。缺文件回归在另一个新进程中完成。官方升级包和现装包的样本不同，日志还会丢行，因此组数本身无法唯一确定真实回调执行了哪个分支。
+
+本轮在阅读器自身发起两次更新。第一次采到失败通知和路径消失，缺少目标包解析行。第二次在同一线程采到两条间隔 567.430 毫秒的候选包第 69 行警告，完整顺序为 17、69、17、69、840，失败通知日志缺失。另从已有实机样本 `reader_update_completion_20261202_010822/path_observer` 的原始记录重新复算：同一线程两组完整的 17、69、840 警告均早于同次失败通知，源路径也在通知前确认缺失。这与本次签名组的警告和文件状态一致；真实进程当次的错误字段仍未取得。
+
+对照采集在 `reader_callback_parses_20261203_034149`，`parses.log` 的 SHA-256 前缀为 `a97c3ade02c3`。两次新实机记录分别为 `reader_thread_capture_20261203_034757` 和 `reader_thread_capture_20261203_035219`。在相应的直接回调实验中加 `-e timeDirect true` 并同步采集 system 缓冲区的 PackageParser 警告；用 `python verify_reader_completion_parses.py <含候选版本的回执> <parses.log>` 复算。未加计时参数的原入口已实机回归，测试应用和设备临时文件已清理。[计时入口](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_completion_parses.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

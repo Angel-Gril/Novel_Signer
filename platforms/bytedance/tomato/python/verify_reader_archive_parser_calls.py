@@ -9,8 +9,9 @@ import re
 ROW = re.compile(r"\s*(\d+\.\d+)\s+(\d+)\s+(\d+)\s+[VDIWEF]\s+(\w+)\s*:\s?(.*)")
 QUERIES = r"Unknown element under <manifest>: queries at "
 NO_ACTION = r"No actions in intent filter at "
-DUPLICATE = ("Ignoring duplicate uses-permissions/uses-permissions-sdk-m: android.permission.ACCESS_NETWORK_STATE"
-             " in package: com.dragon.read at: Binary XML file line #17")
+DUPLICATE_PREFIX = ("Ignoring duplicate uses-permissions/uses-permissions-sdk-m: android.permission.ACCESS_NETWORK_STATE"
+                    " in package: com.dragon.read at: Binary XML file line #")
+DUPLICATE = DUPLICATE_PREFIX + "17"
 CONTROL_PATH = r"/data/local/tmp/[^/\s]+/update\.apk\.part"
 READER_PATH = r"/(?:storage/emulated/0|sdcard)/Android/data/com\.dragon\.read/files/update/update\.apk\.part"
 FAILURE = "(notifyNotification)notification is disable, id = 2131832594"
@@ -23,10 +24,11 @@ def log_rows(path):
                 yield row.groups()
 
 
-def warning(message, path_pattern):
-    if message == DUPLICATE:
-        return 17, None
-    for prefix, number in ((QUERIES, 69), (NO_ACTION, 840)):
+def warning(message, path_pattern, lines=(17, 69, 840)):
+    duplicate, queries, no_action = lines
+    if message == DUPLICATE_PREFIX + str(duplicate):
+        return duplicate, None
+    for prefix, number in ((QUERIES, queries), (NO_ACTION, no_action)):
         if match := re.fullmatch(prefix + "(" + path_pattern + ") Binary XML file line #" + str(number), message):
             return number, match[1]
     return None

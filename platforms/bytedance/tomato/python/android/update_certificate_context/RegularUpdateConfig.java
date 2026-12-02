@@ -32,6 +32,7 @@ public final class RegularUpdateConfig extends Instrumentation {
     private boolean queuedFailure;
     private boolean captureReaderLog;
     private boolean blockRename;
+    private boolean timeDirect;
     private final CountDownLatch failureReported = new CountDownLatch(1);
 
     private static Field field(Class<?> type, String name) throws ReflectiveOperationException {
@@ -47,6 +48,7 @@ public final class RegularUpdateConfig extends Instrumentation {
         queuedFailure = args != null && "true".equals(args.getString("queuedFailure"));
         captureReaderLog = args != null && "true".equals(args.getString("captureReaderLog"));
         blockRename = args != null && "true".equals(args.getString("blockRename"));
+        timeDirect = args != null && "true".equals(args.getString("timeDirect"));
         start();
     }
 
@@ -143,7 +145,17 @@ public final class RegularUpdateConfig extends Instrumentation {
             Method complete = type.getDeclaredMethod("S", boolean.class, boolean.class,
                     loader.loadClass("com.ss.android.update.x$b"));
             complete.setAccessible(true);
-            complete.invoke(updater, true, false, null);
+            if (timeDirect) {
+                long elapsed = android.os.SystemClock.elapsedRealtimeNanos();
+                long begin = System.currentTimeMillis();
+                complete.invoke(updater, true, false, null);
+                long end = System.currentTimeMillis();
+                long duration = android.os.SystemClock.elapsedRealtimeNanos() - elapsed;
+                result.put("direct_window", new JSONObject().put("begin_ms", begin).put("end_ms", end)
+                        .put("elapsed_ns", duration).put("tid", Process.myTid()));
+            } else {
+                complete.invoke(updater, true, false, null);
+            }
         }
         JSONArray received = new JSONArray();
         if (blockRename) {
@@ -169,6 +181,8 @@ public final class RegularUpdateConfig extends Instrumentation {
                 throw new IllegalArgumentException("captureReaderLog requires queuedFailure");
             if (blockRename && (!"reader".equals(candidateContext) || queuedFailure))
                 throw new IllegalArgumentException("blockRename requires a direct reader-context candidate");
+            if (timeDirect && (queuedFailure || (!missingSource && candidateContext == null)))
+                throw new IllegalArgumentException("timeDirect requires a direct completion input");
             Application app = (Application) getTargetContext().getApplicationContext();
             android.content.pm.PackageInfo reader = app.getPackageManager().getPackageInfo("com.dragon.read", 0);
             String base = reader.applicationInfo.sourceDir;
