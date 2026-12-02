@@ -4859,6 +4859,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 原始数据位于 `reader_failure_event_20261202_205038`，成功记录 `control1.txt` 和 `control2.txt` 的 SHA-256 均为 `ac4b85cfeec23bb5d808aa4657b82ca44baccbc5e1df925a7292228b19cb0524`。将观察程序 DEX 与现装 APK 加入 CLASSPATH，运行 `app_process /system/bin ObserveUpdateFailureEvent` 可复测。[设备对照程序](../platforms/bytedance/tomato/python/android/ObserveUpdateFailureEvent.java)
 
+### 2026-12-02 普通更新配置与原版下载完成方法的文件对照
+
+`Sample verified`。在 Android 13 云手机上，独立测试应用加载现装阅读器的代码和资源，由原版更新组件完成初始化。两次新进程均读到同一组普通更新配置：源和目标在同一目录，分别为 `update.apk.part`、`update.apk`，签名不匹配处理已启用。04:16 真实更新的日志和已打开的文件描述符也记录了这个源文件名。该次路径移除后仍从描述符读到 153,523,611 字节，整包摘要与官方 7.4.7.32 留样相同。真实进程那一刻的配置值仍未直接测得。
+
+在独立包名及其自己的存储中执行原版下载完成方法，分别记录返回后的文件状态和应用事件。两次使用完整官方升级包留样的试验均报告 `app_update/download` 的 `success=1`，临时文件消失，正式路径存在。此值描述下载完成回调，试验没有安装升级包。该组使用测试应用上下文，没有记录比较函数在回调内部取得的证书。先前单独测试比较函数时显式传入了阅读器包上下文；两组实验的结果不能直接互推。
+
+另在两个新进程中，确认源、目标均缺失后调用原版完成方法。两次均报告 `success=0`，源、目标在返回后仍缺失。同一次回调依次生成的 `app_update/download.errorMsg`、`test_package_download_state.fail_reason_download`、`test_invitation_download.error_msg` 三处原因完全相同，均为测试应用的绝对源路径加 ` is not a file.`。测试接收器未向回调传入失败文本。这组结果可识别缺失文件分支；真实更新回调产生的错误字段仍未知。
+
+本地采集为 `reader_regular_config_20261202_213736`。完整留样对照 `completed-1.txt` 与缺失文件对照 `missing-1.txt` 的 SHA-256 前缀分别为 `0f3065ef092e` 和 `534e815aa715`。归档观察程序默认只读普通配置，以 `am instrument --user 0 -w -e missingSource true local.reader.certprobe/.RegularUpdateConfig` 复测缺失文件事件。测试应用已卸载，设备上的临时留样已清除。[设备对照程序](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
