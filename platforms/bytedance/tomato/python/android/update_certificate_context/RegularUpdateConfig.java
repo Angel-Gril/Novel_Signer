@@ -31,6 +31,7 @@ public final class RegularUpdateConfig extends Instrumentation {
     private String candidateContext;
     private boolean queuedFailure;
     private boolean captureReaderLog;
+    private boolean blockRename;
     private final CountDownLatch failureReported = new CountDownLatch(1);
 
     private static Field field(Class<?> type, String name) throws ReflectiveOperationException {
@@ -45,6 +46,7 @@ public final class RegularUpdateConfig extends Instrumentation {
         candidateContext = args == null ? null : args.getString("candidateContext");
         queuedFailure = args != null && "true".equals(args.getString("queuedFailure"));
         captureReaderLog = args != null && "true".equals(args.getString("captureReaderLog"));
+        blockRename = args != null && "true".equals(args.getString("blockRename"));
         start();
     }
 
@@ -116,6 +118,11 @@ public final class RegularUpdateConfig extends Instrumentation {
         } else if (!Files.notExists(from)) {
             throw new IllegalStateException("expected absent source");
         }
+        Path marker = to.resolve("rename-control");
+        if (blockRename) {
+            Files.createDirectory(to);
+            Files.createFile(marker);
+        }
         int before = events.length();
         Method readCache = null;
         if (captureReaderLog) {
@@ -139,6 +146,11 @@ public final class RegularUpdateConfig extends Instrumentation {
             complete.invoke(updater, true, false, null);
         }
         JSONArray received = new JSONArray();
+        if (blockRename) {
+            result.put("source_regular_after", Files.isRegularFile(from))
+                    .put("target_directory_after", Files.isDirectory(to))
+                    .put("marker_after", Files.isRegularFile(marker));
+        }
         if (readCache != null) result.put("cache_after", cacheCounts(readCache));
         for (int i = before; i < events.length(); i++) received.put(events.get(i));
         return result.put("source_absent_after", Files.notExists(from))
@@ -155,6 +167,8 @@ public final class RegularUpdateConfig extends Instrumentation {
                 throw new IllegalArgumentException("queuedFailure requires a failure input");
             if (captureReaderLog && !queuedFailure)
                 throw new IllegalArgumentException("captureReaderLog requires queuedFailure");
+            if (blockRename && (!"reader".equals(candidateContext) || queuedFailure))
+                throw new IllegalArgumentException("blockRename requires a direct reader-context candidate");
             Application app = (Application) getTargetContext().getApplicationContext();
             android.content.pm.PackageInfo reader = app.getPackageManager().getPackageInfo("com.dragon.read", 0);
             String base = reader.applicationInfo.sourceDir;

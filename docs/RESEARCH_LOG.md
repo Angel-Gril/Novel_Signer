@@ -4947,6 +4947,14 @@ Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“
 
 第二轮原始记录在 `reader_default_log_20261203_030638`，配套更新窗口为 `reader_thread_capture_20261203_030701`。元数据及 main 日志的 SHA-256 前缀分别为 `ea807f61c1dc`、`9ef407377cf7`。在空的 shell 临时工作目录中启动采集脚本，创建 `stop` 文件结束采样；可用 `python verify_reader_update_log_metadata.py <第二轮采集目录>` 复核两份相邻目录的记录。已返回书城，设备端临时采集目录已清理。[设备采集脚本](../platforms/bytedance/tomato/python/android/observe_update_log_metadata.sh) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_update_log_metadata.py)
 
+### 2026-12-03 正式路径被目录占用时的完成回调与实机路径类型
+
+`Sample verified`。独立测试应用在四个新进程中以阅读器包上下文执行现装 7.2.5.32 的普通下载完成回调。每次将同一份现装 APK 副本放在测试应用自己的 `update.apk.part`，源大小 186,613,854 字节，SHA-256 前缀 `2aebb1e9`。目标路径为空的两次回调均报告 `app_update/download.success=1`，源路径消失，正式包与输入哈希相同。中间两次先在目标位置创建含一个标记文件的非空目录，两次只收到一条 `app_update/download`，其中 `success=0`，没有 `errorMsg` 字段。回调后目标目录、标记文件以及原临时包都在，临时包哈希与输入相同。此前签名拒绝对照则生成三条含原因的事件并移除临时包。
+
+另从云手机的“关于番茄”页发起一次普通更新。设备以 `stat` 分别查询临时包和正式路径，只在报错明确为路径缺失时记为 missing。11 组检查中，正式路径全部缺失，临时包在 5 组中为普通文件。阅读器在工作线程记录到临时包解析警告，506.063 毫秒后主线程记录失败通知尝试。通知前最后一组检查中源为普通文件、目标缺失；通知后 34.100 至 57.882 毫秒的第一组检查中两者均缺失（含微秒取整）。本次未采到测试中持续存在的占位目录，也没有看到失败后保留下来的源包。采样间的短暂目录、回调后的额外清理以及实际分支仍不能由这些文件状态确定。
+
+独立对照位于 `reader_rename_completion_20261203_032809`，失败对照两份回执的 SHA-256 前缀为 `b76fee66fe56`、`e9b6936d5ddb`。运行直接完成入口时，使用现装 APK 副本、`-e candidateContext reader` 和 `-e blockRename true` 可复测目标占用；测试目录中的标记及源包要先清理再复测。实机采集为 `reader_thread_capture_20261203_033123`，`path-types` 摘要前缀为 `7f29bc04eccc`。在独立采集目录运行 `sh observe_update_threads.sh <阅读器主进程PID> --sample-path-types` 可记录两次 stat 的设备时间区间及结果。测试应用和副本已清理，阅读器已返回书城。[完成回调对照](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java) · [路径采样脚本](../platforms/bytedance/tomato/python/android/observe_update_threads.sh)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。

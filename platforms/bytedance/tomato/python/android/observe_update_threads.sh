@@ -1,13 +1,28 @@
 #!/system/bin/sh
 # Read thread identity and start time around the lifetime of a normal reader update.
 p=$1
+case "${2:-}" in ''|--sample-path-types) ;; *) exit 2;; esac
+sample_types=${2:-}
 case "$p" in ''|*[!0-9]*) exit 2;; esac
 root=/proc/$p/task
 file=/sdcard/Android/data/com.dragon.read/files/update/update.apk.part
 IFS= read -r name < "/proc/$p/comm" && [ "$name" = com.dragon.read ] || exit 2
 [ ! -e "$file" ] || exit 2
 
+path_type() {
+    if kind=$(LC_ALL=C stat -c %F "$1" 2>&1); then
+        case "$kind" in "regular file"|"regular empty file") echo file;; directory) echo directory;; *) echo other;; esac
+    else
+        case "$kind" in *"No such file or directory") echo missing;; *) echo "$kind" >&2; return 1;; esac
+    fi
+}
+
 snapshot() {
+    if [ "$sample_types" = --sample-path-types ]; then
+        before=$EPOCHREALTIME
+        src=$(path_type "$file") && dst=$(path_type "${file%.part}") || exit 3
+        printf '%s %s %s %s\n' "$before" "$EPOCHREALTIME" "$src" "$dst" >> path-types
+    fi
     echo "begin $EPOCHREALTIME"
     # The last ')' terminates comm. The remaining fields start with field 3.
     cat "$root"/*/stat | awk -v lower="$EPOCHREALTIME" '
