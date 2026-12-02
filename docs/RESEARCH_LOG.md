@@ -4981,6 +4981,30 @@ Android 活动通知记录包含阅读器包名、UID、更新渠道和正文“
 
 私有采集目录为 `reader_signer_pair_20261203_041538`。同证书、异证书成品的 SHA-256 前缀分别为 `301c1eacbc65`、`397211af492a`，二进制清单前缀为 `17b564899e26`。在该目录对 `fixture-aligned.apk matching.apk different.apk` 运行校验器可复算 ZIP 内容和签名块边界。平台判定记录在 `platform.json` 及两份安装命令回执中。[测试包清单](../platforms/bytedance/tomato/python/android/update_certificate_context/fixture/AndroidManifest.xml) · [签名块比对工具](../platforms/bytedance/tomato/python/verify_reader_fixture_signing_blocks.py)
 
+### 2026-12-03 Android 13 常规覆盖更新签名预检
+
+`Sample verified`。新增 `--compare-update INSTALLED.apk CANDIDATE.apk`，只读校验两个 base APK 在正式版 API 33 上的签名，读取已签名清单的包名。包名一致时，先比较完整当前签名者集合；单签名者还可通过候选包对已装证书的 `INSTALLED_DATA` 授权，或已装包对候选证书的 `ROLLBACK` 授权。轮换链和能力位取自该 API 选中的已验签 signer。退出码 0 为签名条件满足，1 为签名不兼容，2 为其他情况，输出给出原因。适用范围为同包普通应用的常规签名检查，版本码、共享 UID、系统发起的回滚及包管理器的历史兼容路径另有条件。[Android 13 安装检查](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java) · [SigningDetails](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/core/java/android/content/pm/SigningDetails.java)
+
+| 已装 APK 副本 → 候选 APK | 离线判定 | 对照 |
+|---|---|---|
+| 云手机 7.2.5.32 → 官方 7.4.7.32 | 不兼容 | 同包名，当前证书前缀分别为 `dad61dc4`、`1a5a8913`，两个方向均无对应授权 |
+| 官方归档 7.2.5.32 → 官方 7.4.7.32 | 兼容 | 两包当前证书均为 `1a5a8913…` |
+| 自建测试应用 → 同证书候选包 | 兼容 | 对应真机回执为 `Success`，安装后 APK 摘要与候选包一致 |
+| 自建测试应用 → 异证书候选包 | 不兼容 | 对应真机回执为 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，拒绝后 APK 摘要与原包一致 |
+
+后两项使用上一节的安装回执和样本。这次实验全部离线，真实阅读器更新回调的失败原因仍缺直接事件。原有默认模式和 `--installed-data` 用官方旧版回归，两种模式输出的 API 27、28、33 签名行一致。
+
+从工作区根目录用 JDK 17、Android Build Tools 35.0.0 和 API 33 平台复跑。第一条 Java 命令对应表中第一行；将第一个 APK 换成 `_runtime_72532.apk` 可复跑第二行。最后一条命令从仓库内的测试清单和临时密钥生成 APK，覆盖双向轮换授权、API 34 和开发版轮换、无序多签名集合、异包名、未签名、损坏及缺失输入。[预检源码](../platforms/bytedance/tomato/python/android/ReadApkSignerHistory.java) · [回归测试](../platforms/bytedance/tomato/python/android/test_update_signers.py)
+
+```powershell
+$tools35 = '_android_sdk/build-tools/35.0.0'
+$src = '_repo_stage/platforms/bytedance/tomato/python/android'
+$installed = '_private_runtime/cloud_tomato_27043_20261117/tomato-7.2.5.32-gadget-27043.apk'
+$candidate = '_private_runtime/reader_update_action_20261201_184728/candidate.apk'
+java -Xmx128m -cp "$tools35/lib/apksigner.jar" "$src/ReadApkSignerHistory.java" --compare-update $installed $candidate
+python -B "$src/test_update_signers.py" $tools35 _android_sdk/platforms/android-33/android.jar
+```
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
