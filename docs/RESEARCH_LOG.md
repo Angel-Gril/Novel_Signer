@@ -5038,6 +5038,23 @@ python -B _repo_stage/platforms/bytedance/tomato/python/verify_reader_process_lo
 
 私有目录为 `reader_update_cfg_20261203_052807`。两份升级包回执摘要前缀为 `a6ecbbbeedea`、`bec48de0c781`，两份缺文件回执为 `da100aa39723`、`251d386e7859`。在上文测试应用的 `RegularUpdateConfig` 入口组合 `-e queuedFailure true` 和 `-e missingSource true` 或 `-e candidateContext reader` 复测。在该采集目录将 `missing1.txt candidate1.txt missing2.txt candidate2.txt` 作为参数传给 `verify_reader_failure_dispatch.py` 可复算纳秒差值。[设备端计时](../platforms/bytedance/tomato/python/android/update_certificate_context/RegularUpdateConfig.java) · [回执校验器](../platforms/bytedance/tomato/python/verify_reader_failure_dispatch.py)
 
+### 2026-12-03 客服服务记录与阅读器默认日志缓存的读取路径
+
+`Sample verified`。核对云手机现装 APK 的整包 SHA-256 与 `2aebb1e9…` 留样一致。从书城打开设置，“关于番茄”提供版本号、检查更新及协议等入口。在“反馈与帮助”打开的客服中心，进入“服务记录”的“更多”。“进行中”和“已完成”均显示“当前列表中什么都没有哦”。这组用户可见页面没有展示更新失败正文或本地日志导出入口。本轮未提交客服反馈，也未重新下载升级包。已恢复书城。两张服务记录截图的 SHA-256 前缀分别为 `55db831c8946` 和 `4655d55221a1`，私有目录为 `reader_local_diagnostics_20261203_054434`。
+
+对现装 APK 根目录的 27 个 DEX 检查指令操作数。私有方法 `LogWrapper.getCachedLogRecordByBiz(String)` 只有一个定义，发现三处直接调用，均位于两个 `LogWrapper.printLog` 重载中。该方法名的精确字符串加载指令为零。在上一轮独立测试 APK 上运行同一工具，结果为零处直接调用、一处精确字符串加载，与测试程序按名称反射调用的源码对应。计数只覆盖 APK 自带 DEX 中的这些指令形式。
+
+反汇编显示，日志写入器就绪且列表非空时，`printLog` 可以把列表交给 `consumeCacheRecords`。转交层使用 `ServiceManager` 提供的服务。APK 内的组件实现先调用 `toArray` 快照，再清空原列表。此版 `enableLogCacheLockOpt()` 固定返回 true，组件随后向后台投递任务；任务逐条取出级别、标签及 `getFullMsg()` 的结果交给写入器。先前独立测试进程读到的内存缓存会随此流程清空，本轮未观测真实更新时写入器的就绪状态或实际输出。官方旧版与云手机样本的 `classes4.dex`（缓存）和 `classes5.dex`（后台任务）分别逐字节相同，包含服务转交层的 `classes3.dex` 整体摘要不同。
+
+以下是从工作区根目录复跑扫描的命令，需 JDK 17 和 Android SDK Command-line Tools 随附的 dexlib2 3.0.3、Guava 31.1。将 APK 参数替换为上一轮自建的 `probe.apk` 可复核反射对照。[只读 DEX 扫描器](../platforms/bytedance/tomato/python/android/ScanLogCacheReaders.java)
+
+```powershell
+$libs = '_android_sdk/cmdline-tools/latest/lib/external'
+$cp = "$libs/com/android/tools/smali/smali-dexlib2/3.0.3/smali-dexlib2-3.0.3.jar;$libs/com/google/guava/guava/31.1-jre/guava-31.1-jre.jar"
+$scanner = '_repo_stage/platforms/bytedance/tomato/python/android/ScanLogCacheReaders.java'
+java -Xmx192m -cp $cp $scanner _private_runtime/cloud_tomato_27043_20261117/tomato-7.2.5.32-gadget-27043.apk
+```
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
