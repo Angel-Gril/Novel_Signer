@@ -4849,6 +4849,16 @@ Windows 简体中文 OCR 对官网片段识别出 104 个汉字。两张工作�
 
 私有采集位于 `reader_update_help_20261202_164641`。两份缓存记录 `cache1.stdout`、`cache2.stdout` 的 SHA-256 前缀为 `de1d2ee19d44`、`e1735afd6676`，配对实时日志前缀为 `daa44edeb88a`、`8515ad739981`。复测时先以 logcat 采集 main 缓冲区的 `UpdateLogControl` 标签，将观察程序 DEX 与现装 APK 加入 CLASSPATH，再运行 `app_process /system/bin ObserveUpdateLogRoutes --reader-handler`。两次各核对八条同线程记录；原有无参数模式核对十三条。[设备观察程序](../platforms/bytedance/tomato/python/android/ObserveUpdateLogRoutes.java)
 
+### 2026-12-02 手动更新的失败原因如何进入应用事件
+
+`Sample verified`。核对云手机现装版本的 `classes15.dex`，SHA-256 与分析样本一致（`281913a7…`）。下载完成方法 `a0.S` 走到末尾时，只有完成状态为失败且原因字符串非空，才会依次调用 `y.g(reason)` 和 `y.f(..., "fail", reason)`。按此版本字节码，两个方法分别将原因放入 `test_package_download_state.fail_reason_download` 和 `test_invitation_download.error_msg`。它们都通过 `y.x` 把事件交给应用的 `ApplogService.onEvent`。交接点没有直接写入 Android 系统日志或用户可见文件；服务随后如何保存这些事件，本次未测。
+
+在同一台 Android 13 云手机上启动两个独立 shell 进程。每次在该进程内注册本地事件接收器，回读确认是同一对象，再直接调用现装的 `y.g` 四次。每个输入恰好收到一次 `event_v3` 类别的 `test_package_download_state`。传入 `sign check error` 和对照文本 `fixture error` 时，状态均为 0，原因逐字保留。直接传入空字符串或 null 时，状态均为 1，未生成原因字段。两次进程输出逐字节一致。空值是直接调用的测试输入，手动更新完成方法在该条件下会跳过这两个调用。本轮未调用第二个事件方法，其字段名来自字节码核对。
+
+对 23 个现有更新采集目录中的 24 份非空 `app*.log` 逐份查找，两种事件名、`fail_reason_download` 和 `sign check error` 均无文本匹配。这里的签名错误文本由对照程序显式传入，真实更新时的原因字段仍未取得。
+
+原始数据位于 `reader_failure_event_20261202_205038`，成功记录 `control1.txt` 和 `control2.txt` 的 SHA-256 均为 `ac4b85cfeec23bb5d808aa4657b82ca44baccbc5e1df925a7292228b19cb0524`。将观察程序 DEX 与现装 APK 加入 CLASSPATH，运行 `app_process /system/bin ObserveUpdateFailureEvent` 可复测。[设备对照程序](../platforms/bytedance/tomato/python/android/ObserveUpdateFailureEvent.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
