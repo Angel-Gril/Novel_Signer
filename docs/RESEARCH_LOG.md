@@ -5121,6 +5121,20 @@ adb shell am instrument --user 0 -w -e inspectGate true local.reader.writerprobe
 
 复测时用 API 33 的 android.jar 编译设备探针，用 D8 转为 DEX。在设备 shell 设置 `CLASSPATH` 为临时探针 DEX 与已安装阅读器的 base.apk，以冒号分隔，依次执行三次 `timeout -k 2 20 app_process /system/bin ObserveReaderLogPrerequisites`。主机扫描使用 JDK 17，以 dexlib2 3.0.3 和 Guava 31.1-jre 为 classpath，运行 `java -Xmx256m -cp <classpath> FindTTNetEnvironmentUses.java <sample.apk>`。[设备探针](../platforms/bytedance/tomato/python/android/ObserveReaderLogPrerequisites.java)
 
+### 2026-12-03 真实更新中的 Binder 跟踪与已知包管理器查询对照
+
+`Sample verified`。在 API 33 云手机上，从独立 shell 进程直接调用系统 `IPackageManager.getPackageInfo`，用 `GET_SIGNATURES` 查询主用户的现装阅读器，每次核实返回的版本码为 72532。对照程序以 `elapsedRealtimeNanos()` 分别记录三次同步调用的起止时间，同时输出调用线程号。Perfetto 请求采集 Binder 事务发送、接收和 Android 日志。按调用时间窗、发送线程、非回复事务及 `system_server` 目标进程进行匹配。
+
+短对照的 Binder 发送、接收各有 288、295 条，开始标记可见，结束标记缺失。在阅读器“关于番茄”页打开“检查更新”，在确认“现在升级”前再次运行同一对照。覆盖下载初段的 100 秒轨迹首尾标记均可见，Binder 发送、接收各有 1152、1160 条。两次采集各有三个查询窗口落在 Binder 事件的时间跨度内，均未匹配到上述事务，含 Binder 事件的 CPU 编号都是 2、3。首次主机回执解析因未兼容换行而中止，未点击更新；改为逐行解析后的两批结果计入以上统计。
+
+同一次下载超过首段轨迹的 100 秒窗口。在稍后启动的续采中，第三个独立进程再次查询三次，设备跟踪时钟为 boot，查询组的结束标记可见，开始标记缺失。续采记录了 6085 条发送、6138 条接收，查询窗口内仍无匹配。三组共九次已知查询都实际返回了版本码，这台设备上的这些轨迹无法用于排除真实更新中的包信息查询。
+
+点击“现在升级”前的设备时标至失败通知尝试为 746.613 秒。续采最后一次读到传输文件时为 153,501,696 字节。随后同一进程一条线程报告解析 `update.apk.part` 的清单第 69 行警告，另一条线程在 959.810 毫秒后尝试发出失败通知（通知已关闭）。Perfetto 的 Android 日志和两个独立 logcat 缓冲区对这两条记录的 PID、TID、正文、微秒时间一致。前后 Android 安装会话清单逐字节相同，主进程 PID 及现装包摘要保持，界面已恢复书城。真实回调内部失败原因未取到。
+
+本轮观察脚本成功打开了临时包，但其外部命令用 `/proc/self/fd/3` 取元数据和摘要时均失败，没有本次升级包的整包摘要。已在私有脚本改为打开文件的 shell 自身的 `/proc/$$/fd/3`，用同设备三字节文件验证删除前后链接数从 1 到 0、长度保持 3，删除后读得已知 SHA-256。此次修正仅在对照文件上验证。
+
+私有采集目录为 `reader_binder_20261203_152400`。三段独立轨迹的 SHA-256 前缀依次为 `90af4a79872f`、`3fc274901bed`、`b3f158f83993`。在安装了 Perfetto Python protobuf 定义（perfetto 0.16.0）的环境运行 `python verify_reader_binder_queries.py <采集目录> control`，将末参数改为 `update` 或 `tail` 可核对另两组。校验器复核文件 SHA-256，报告两个控制标记是否存在。一份真实轨迹副本加入一条匹配事务的正例及方向、线程、目标、时间四种反例均通过。[设备查询对照](../platforms/bytedance/tomato/python/android/ObservePackageInfoBinder.java) · [离线校验器](../platforms/bytedance/tomato/python/verify_reader_binder_queries.py)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
