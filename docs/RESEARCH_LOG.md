@@ -5107,6 +5107,20 @@ adb shell 'am instrument --user 0 -w local.reader.writerprobe/.WriterProbe; logc
 adb shell am instrument --user 0 -w -e inspectGate true local.reader.writerprobe/.WriterProbe > run1.txt
 ```
 
+### 2026-12-03 现装阅读器的构建标志与 TTNet 默认日志等级
+
+`Sample verified`。在 API 33 云手机上从三个新建的 shell 进程加载现装 7.2.5.32 APK。每次原版 `DebugManager.isOfficialBuild()` 返回 true、`isDebugBuild()` 返回 false。后者的实现对前者取反，因此上节所述调试构建分支的条件在三次测试中均为假。这两个值表示代码中的构建标志，APK 签名身份需单独核验。
+
+三次 `TTNetInit.getEnv()` 都返回 `RELEASE`。调用 `i81.a.b(Context)` 前后的 `Logger.getLogLevel()` 都是 4。探针的 `ContextWrapper` 统计获取指定配置的调用，三次正常入口的计数均为 0。紧接着直接调用配置读取函数 `i81.b.b(Context)`，每次均在请求私有模式的 `ttnet_debug_setting` 时被探针截获一次。样本字节码显示，非 RELEASE 环境才进入配置分支，仅当 `log_switcher` 为字符串 `true` 时将级别设为 2。此次未测量实际阅读器进程的环境、私有配置值或日志级别，也未捕获真实更新失败事件。
+
+在与设备 SHA-256 相同的留样上，用 dexlib2 逐个检查 27 个顶层 DEX。找到一处直接调用 `getEnv` 的指令，位于 `i81.a.a()`。未找到直接调用 `TTNetInit.setEnv(ENV)` 的 DEX 指令。对其 `env` 字段的两次直接写入分别位于 `TTNetInit.<clinit>`（赋值 RELEASE）和 setter 本身。该扫描覆盖静态指令中的显式引用，无法从中确定通过反射、JNI 或动态加载代码进行的写入。[DEX 扫描器](../platforms/bytedance/tomato/python/android/FindTTNetEnvironmentUses.java)
+
+首次独立运行只输出两个构建标志，退出码 137。设备 crash 缓冲区记录了 `TTNetInit.<clinit>` 中的 Handler 因 Looper 为空而抛出空指针异常。只加 `Looper.prepareMainLooper()` 后，三次测试都返回 0 并输出全部观测值，但 TTNet 在通过反射查找 Activity 时仍打印空指针异常。再调用 `ActivityThread.systemMain()` 初始化独立进程的框架上下文，三个新 PID 都得到相同的构建标志、环境、日志等级和访问次数，每份回执只有预期的八行。两组测试结束后均已移除临时 DEX，组内前后阅读器主进程 PID 相同，已安装 APK 的 SHA-256 与本地留样一致（`2aebb1e98f96…`）。
+
+私有目录 `reader_debug_inputs_20261203_080936` 下的 `run1.txt` 为最初的不完整输出，`looper_20261203_081619` 保留带有查找 Activity 异常的三份回执。最终三份回执为 `framework_20261203_082152/run1.txt` 至 `run3.txt`，SHA-256 前缀依次为 `7419efe823cf`、`12ae4f1ef6e0`、`703b14b369cc`。
+
+复测时用 API 33 的 android.jar 编译设备探针，用 D8 转为 DEX。在设备 shell 设置 `CLASSPATH` 为临时探针 DEX 与已安装阅读器的 base.apk，以冒号分隔，依次执行三次 `timeout -k 2 20 app_process /system/bin ObserveReaderLogPrerequisites`。主机扫描使用 JDK 17，以 dexlib2 3.0.3 和 Guava 31.1-jre 为 classpath，运行 `java -Xmx256m -cp <classpath> FindTTNetEnvironmentUses.java <sample.apk>`。[设备探针](../platforms/bytedance/tomato/python/android/ObserveReaderLogPrerequisites.java)
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
