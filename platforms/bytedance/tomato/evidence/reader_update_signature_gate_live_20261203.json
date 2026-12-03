@@ -1,0 +1,41 @@
+{
+  "evidence_label": "Sample verified",
+  "sample": {
+    "package": "com.dragon.read",
+    "version": "7.2.5.32",
+    "api": 33,
+    "installed_apk_sha256_prefix": "2aebb1e98f96"
+  },
+  "capture": {
+    "trial": "live-20261203_192902",
+    "method": "Frida Gadget observation",
+    "frida_version": "17.24.3",
+    "observer_preserved_original_methods": true,
+    "apk_repacked_or_replaced": false
+  },
+  "update_window": {
+    "duration_seconds": 360.166,
+    "candidate_basename": "update.apk.part",
+    "last_observed_bytes": 153523611,
+    "failure_notice_id": 2131832594,
+    "failure_notice_disabled": true,
+    "failure_notice_attempt_ms_after_last_parser_warning": 454,
+    "installer_activities": 0,
+    "package_sessions_unchanged": true,
+    "reader_apk_unchanged": true,
+    "reader_page_restored": true
+  },
+  "same_process_same_thread_observations": {
+    "original_method": "com.bytedance.common.utility.g.c(Context,String)",
+    "context_package": "com.dragon.read",
+    "signature_check_result": false,
+    "elapsed_ms_entry_to_return": 479.331544,
+    "logger_tag": "UpdateHelper",
+    "logger_message": "sign check error",
+    "elapsed_ms_return_to_logger": 477.511974,
+    "callback_json_key": "errorMsg",
+    "callback_json_value": "sign check error",
+    "elapsed_ms_logger_to_callback_field": 1.916756
+  },
+  "capture_scope": "Hooks delegated to each original method and preserved its arguments and return value. Process and thread identifiers are omitted from this public summary."
+}

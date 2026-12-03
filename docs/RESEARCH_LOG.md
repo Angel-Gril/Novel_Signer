@@ -5147,6 +5147,16 @@ Manifest 第 69 行 `queries` 警告也会在返回 true 的现装 APK 比较中
 
 可在 JDK 17、Android SDK 的 dexlib2 3.0.3 及 Guava 31.1-jre 下运行 `java -Xmx384m -cp <classpath> ScanReaderSignatureCheck.java <sample.apk>`，复核方法体、调用点及标志值。原始对照为 `reader_parser_split_20261202_232520` 的 `result-2.txt`、`result-3.txt`、`result-5.txt`，SHA-256 前缀依次为 `0742d47f7fe8`、`aa10283f177f`、`2cb5221ee7fb`。从工作区根目录运行 `python verify_reader_candidate_calls.py <结果文件>` 可复算。[DEX 扫描器](../platforms/bytedance/tomato/python/android/ScanReaderSignatureCheck.java) · [回执校验器](../platforms/bytedance/tomato/python/verify_reader_candidate_calls.py)
 
+### 2026-12-03 实际应用内更新的签名返回值与错误事件
+
+`Sample verified`。在 API 33 云手机的现装 7.2.5.32 进程中，使用已安装 Gadget 的 Frida 17.24.3 端点观察一次正常应用内更新。Frida hook 调用并返回原方法结果，不替换参数或结果。实际下载窗口为 360.166 秒，主进程 PID 前后相同，升级临时文件最后记录为 153,523,611 字节。
+
+`com.dragon.read` 上下文对 `update.apk.part` 调用原版 `com.bytedance.common.utility.g.c(Context,String)`，该调用在同一线程于 479.331544 毫秒后返回 `false`。同线程 477.511974 毫秒后调用原版 `Logger.e("UpdateHelper", "sign check error")`。再过 1.916756 毫秒，更新组件 `a0.f1(JSONObject,String,Object)` 实际写入 `errorMsg="sign check error"`。这次运行直接闭合了签名比较返回值、错误日志调用和回调错误字段三者之间的联系；该错误没有出现在 Android logcat 的同一窗口记录中，Frida 观察到了 Logger 方法调用。
+
+更新完成后，设备记录到失败通知 2131832594 的禁用投递尝试，时间在最后一条候选包解析警告之后 454 毫秒。安装器活动数为零，前后包管理会话相同。设备上安装的 APK SHA-256 仍以 `2aebb1e98f96` 开头，阅读器章节页及版本提示已恢复。私有原始 hook 回执、app log、system log 和更新窗口校验 JSON 的 SHA-256 前缀依次为 `34131a4a75e0`、`2e3f656eba28`、`e0685068a14a`、`6345f12cc6e7`。运行 `python verify_reader_update_completion.py <采集目录>` 可复核完整下载、解析、通知与安装会话结果。[运行时观察 hook](../platforms/bytedance/tomato/python/android/ObserveUpdateSignatureGate.js) · [脱敏回执](../platforms/bytedance/tomato/evidence/reader_update_signature_gate_live_20261203.json)
+
+完整目录窗口由 `python verify_reader_update_completion.py <采集目录>` 校验。原始 hook 和日志保留于私有试次 `reader_live_signature_20261203/live-20261203_192902` 与 `reader_update_completion_20261203_192911`。公开回执不含 PID、TID 或设备地址。
+
 ### 2026-11-29 单核实例关机时的来宾执行状态
 
 证据等级为 `Sample verified`。已核对下节所述失败实例的 `first_boot.log` 文件哈希。来宾在虚拟机日志时钟 20.998 秒、21.059 秒分别记录 `vboxguest` 和 `vboxsf` 驱动加载成功，后者标明 Linux 内核为 4.4.146。关机时唯一的 vCPU 留下了寄存器和全局描述符表快照：第 1201 行的代码段选择子为 `0023`，低两位为 3，表索引为 4；第 1269 行的对应描述符为 32 位、特权级 3 的代码段。因此在关机快照对应的瞬间，来宾已经处于用户态。该快照没有给出进程名，无法确认 Android 框架或 ADB 服务的状态。
