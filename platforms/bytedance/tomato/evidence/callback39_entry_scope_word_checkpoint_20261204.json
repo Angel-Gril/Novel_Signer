@@ -1,0 +1,23 @@
+{
+  "evidence_label": "Sample verified",
+  "inspected_callback": 39,
+  "next_unentered_callback": 39,
+  "cursor": "0x10b72c",
+  "prior_callback38_returned": true,
+  "wrapper_offset": "0x288540",
+  "target_offset": "0x26c9d0",
+  "scope_is_mapped": true,
+  "scope_vtable_matches": true,
+  "scope_word_equals_callback38_heap_string_address": true,
+  "arg2_is_mapped": true,
+  "arg2_is_exact_live_allocation": false,
+  "arg2_containing_live_allocations": 0,
+  "arg2_string_identity_verified": false,
+  "vm_callback_executed": false,
+  "live_allocation_count": 322,
+  "allocator_event_count": 985,
+  "source_sha256": {
+    "private_entry_report": "REDACTED_PRIVATE_ENTRY_DIGEST",
+    "callback38_report": "b4b4ffc2fa104fe5aa591865425cb743f9ba481cd25a54151422b458629e6d8a"
+  }
+}
