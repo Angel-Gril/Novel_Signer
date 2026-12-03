@@ -3442,7 +3442,7 @@ foreach ($name in $names) {
 
 ### 2026-12-04 第三十九条入口的作用域与参数边界
 
-证据等级为 `Sample verified`。从第三十八条返回后的停点继续重放，在第三十九条 wrapper/target (`0x288540 -> 0x26c9d0`) 进入前停止。作用域地址可映射且 vtable 匹配，scope word 仍等于第三十八条使用的堆字符串地址；第三十九条第二参数可映射，但不是当前分配账本中的精确起始地址，也不落入任何已记录的 live allocation，因此无法从入口记录确认它的字符串身份或生命周期。第三十九条未执行，分配账本保持 322 个对象、985 个事件。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback39_entry_scope_word_checkpoint_20261204.json)
+证据等级为 `Sample verified`。从第三十八条返回后的停点继续重放，在第三十九条 wrapper/target (`0x288540 -> 0x26c9d0`) 进入前停止。作用域地址可映射且 vtable 匹配，scope word 仍等于第三十八条使用的堆字符串地址；第三十九条第二参数可映射，但不是当前分配账本中的精确起始地址，也不落入任何已记录的 live allocation。增强入口检查确认它是主镜像中的可执行地址，并匹配第三十八条的 target `0x26c858`，因此它不是字符串对象。第三十九条未执行，分配账本保持 322 个对象、985 个事件。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback39_entry_scope_word_checkpoint_20261204.json)
 
 ### 2026-11-28 第三十六条空堆字符串作用域入口
 

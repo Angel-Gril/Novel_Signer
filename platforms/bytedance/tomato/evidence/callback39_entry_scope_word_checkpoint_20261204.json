@@ -12,6 +12,8 @@
   "arg2_is_mapped": true,
   "arg2_is_exact_live_allocation": false,
   "arg2_containing_live_allocations": 0,
+  "arg2_is_executable_main_image_address": true,
+  "arg2_matches_callback38_target": true,
   "arg2_string_identity_verified": false,
   "vm_callback_executed": false,
   "live_allocation_count": 322,
