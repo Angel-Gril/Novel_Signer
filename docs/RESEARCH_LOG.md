@@ -3444,6 +3444,10 @@ foreach ($name in $names) {
 
 证据等级为 `Sample verified`。从第三十八条返回后的停点继续重放，在第三十九条 wrapper/target (`0x288540 -> 0x26c9d0`) 进入前停止。作用域地址可映射且 vtable 匹配，scope word 仍等于第三十八条使用的堆字符串地址；第三十九条第二参数可映射，但不是当前分配账本中的精确起始地址，也不落入任何已记录的 live allocation。增强入口检查确认它是主镜像中的可执行地址，并匹配第三十八条的 target `0x26c858`，因此它不是字符串对象。第三十九条未执行，分配账本保持 322 个对象、985 个事件。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback39_entry_scope_word_checkpoint_20261204.json)
 
+### 2026-12-04 第三十九条诊断作用域解锁
+
+证据等级为 `Sample verified`。从第三十八条返回状态执行第三十九条 `0x288540 -> 0x26c9d0`，原始 wrapper/target 各进入一次并返回 `X0=0`。第三十九条第二参数是第三十八条 target 的代码指针；它没有作为字符串对象被解引用。作用域内容保持不变，原始 libc 解锁路径进入一次，mutex 状态发生预期变化；没有新增或释放分配。随后在第四十条入口前停止，下一游标为 `0x10b74c`，wrapper/target 为 `0x2884cc -> 0x2484b8`。父级 finalizer 的完整投影仍未闭合，摘要只记录独立直接观察结果。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback39_diagnostic_scope_unlock_checkpoint_20261204.json)
+
 ### 2026-11-28 第三十六条空堆字符串作用域入口
 
 证据等级为 `Sample verified`。新增私有观察器从第三十五条的冻结停点连续执行第三十六条 `0x288530 -> 0x26c858`，返回 VM 后停在第三十七条入口前。下一游标为 `0x10b674`，下一包装器及目标为 `0x288540`、`0x26c9d0`。完整第三十五条报告投影逐字段相等，前 35 条账本记录保持。[证据摘要](../platforms/bytedance/tomato/evidence/callback36_empty_heap_string_scope_checkpoint_20261128.json)

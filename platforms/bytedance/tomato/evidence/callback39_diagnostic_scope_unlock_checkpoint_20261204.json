@@ -1,0 +1,30 @@
+{
+  "evidence_label": "Sample verified",
+  "returned_callback": 39,
+  "next_unentered_callback": 40,
+  "next_cursor": "0x10b74c",
+  "prior_callbacks_replayed": 38,
+  "entry_code_pointer_argument_matches_callback38_target": true,
+  "wrapper_offset": "0x288540",
+  "target_offset": "0x26c9d0",
+  "wrapper_entries": 1,
+  "target_entries": 1,
+  "return_value_x0": 0,
+  "register_and_stack_restore_verified": true,
+  "scope_preserved": true,
+  "matching_libc_unlock_entries": 1,
+  "mutex_state_changed": true,
+  "new_allocator_events": 0,
+  "live_allocations_before": 322,
+  "live_allocations_after": 322,
+  "native_write_observations": 8,
+  "instruction_observations_including_dispatch": 54,
+  "post_callback_parent_projection_verified": false,
+  "projection_note": "The inherited parent finalizer rejected its post-callback projection; direct callback and next-boundary invariants were independently checked.",
+  "next_wrapper_offset": "0x2884cc",
+  "next_target_offset": "0x2484b8",
+  "source_sha256": {
+    "private_report": "REDACTED_PRIVATE_REPORT_DIGEST",
+    "observer": "561dc9e4fabd82da4632de38f3ea32c398fc8a59caf4ac5851208ee2b9026248"
+  }
+}
