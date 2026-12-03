@@ -5141,6 +5141,8 @@ adb shell am instrument --user 0 -w -e inspectGate true local.reader.writerprobe
 
 扫描到的 `a0.S` 在该结果为 false 时设置 `wrong_apk=true`，继续读取候选 APK 包名。若拒绝签名不匹配的配置位为真，方法删除源文件、写 `UpdateHelper: sign check error`，并将同一正文作为回调原因。对同一版样本的五次独立进程调用原版比较函数，现装 APK 比较为 true；官方 7.4.7.32 升级包比较为 false，读取到的包名仍是 `com.dragon.read`。结果 2、3、5 的日志标记、警告顺序和比较回执由离线校验器完整复核；结果 1、4 标记或日志不完整，不纳入验证。候选包 SHA-256 为 `c2d331411e770c8b0973e9426b86990ec3426440b311478c2fefcf6a45896236`。
 
+两份官方签名样本的轮换历史为 `c6bbd352…` → `1a5a8913…`，旧证书具备 installed-data 能力。官方归档 7.2.5.32 因此可升级到官方 7.4.7.32。云手机已装 APK 的 SHA-256 为 `2aebb1e98f96…`，证书为 `dad61dc4…`，apksigner 显示其没有有效轮换链。该 APK 与本地 gadget 留样摘要相同；与官方 7.2.5.32 逐项比对时，27 个 DEX 中的 `classes3.dex`、签名及两个额外 native-library 条目不同。更新目标的拒绝可由现装包被不同证书重签解释，官方两个版本本身保留了可升级的签名链。
+
 Manifest 第 69 行 `queries` 警告也会在返回 true 的现装 APK 比较中出现，候选包比较和随后独立的包名读取中也会出现。因此它记录的是 Android 对该 Manifest 节点的解析警告，不能单独说明证书比较失败。结合真实更新捕获到的第 69、840 行解析警告与失败通知时序，以及真实包安装时 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 的证书错误，应用内签名拒绝是现有证据最吻合的解释；真实更新当次比较函数的返回值和回调原因仍没有直接捕获。
 
 可在 JDK 17、Android SDK 的 dexlib2 3.0.3 及 Guava 31.1-jre 下运行 `java -Xmx384m -cp <classpath> ScanReaderSignatureCheck.java <sample.apk>`，复核方法体、调用点及标志值。原始对照为 `reader_parser_split_20261202_232520` 的 `result-2.txt`、`result-3.txt`、`result-5.txt`，SHA-256 前缀依次为 `0742d47f7fe8`、`aa10283f177f`、`2cb5221ee7fb`。从工作区根目录运行 `python verify_reader_candidate_calls.py <结果文件>` 可复算。[DEX 扫描器](../platforms/bytedance/tomato/python/android/ScanReaderSignatureCheck.java) · [回执校验器](../platforms/bytedance/tomato/python/verify_reader_candidate_calls.py)
