@@ -32,6 +32,15 @@ def sample():
                                   live_allocation_count_before=5, live_allocation_count_after=4)})
 
 
+def sample_with_dispatch():
+    report = sample()
+    report["dispatch_after_return"] = dict(
+        instruction_count=2, instruction_trace=["main:0x108", "main:0x10c"],
+        write_observations=[dict(PC="main:0x108", address=4088, width=8, phase="dispatch")],
+        allocator_event_count=11, live_allocation_count=4)
+    return report
+
+
 class ObservationTests(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(check(sample(), 3)["next_unentered"], 4)
@@ -102,6 +111,38 @@ class ObservationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(candidate, 3, parent)
 
+    def test_valid_dispatch(self):
+        self.assertTrue(check(sample_with_dispatch(), 3)["report_consistent"])
+
+    def test_dispatch_must_match_recorded_trace(self):
+        for field, value in (("instruction_count", 0), ("instruction_count", True),
+                             ("instruction_trace", None), ("instruction_trace", []),
+                             ("instruction_trace", ["main:0x108", None]),
+                             ("write_observations", None)):
+            report = sample_with_dispatch()
+            report["dispatch_after_return"][field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                check(report, 3)
+        report = sample_with_dispatch()
+        report["dispatch_after_return"] = None
+        with self.assertRaises(ValueError):
+            check(report, 3)
+
+    def test_dispatch_cannot_execute_next_callback(self):
+        for field in ("callsite_offset", "wrapper_offset", "target_offset"):
+            report = sample_with_dispatch()
+            report["dispatch_after_return"]["instruction_trace"][1] = "main:" + report["next_boundary"][field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check(report, 3)
+
+    def test_dispatch_writes_must_belong_to_dispatch(self):
+        for field, value in (("PC", "main:0x999"), ("phase", "callback"),
+                             ("address", True), ("width", 0)):
+            report = sample_with_dispatch()
+            report["dispatch_after_return"]["write_observations"][0][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check(report, 3)
+
     def test_cli_valid_and_corrupt_and_missing(self):
         script = Path(__file__).with_name("check_callback_observation.py")
         with tempfile.TemporaryDirectory() as directory:
@@ -122,6 +163,19 @@ class ObservationTests(unittest.TestCase):
                                     text=True, timeout=20)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(result.stdout, "")
+
+    def test_cli_rejects_corrupt_dispatch(self):
+        script = Path(__file__).with_name("check_callback_observation.py")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "observation.json"
+            report = sample_with_dispatch()
+            report["dispatch_after_return"]["instruction_count"] = 0
+            path.write_text(json.dumps(report), encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(script), str(path),
+                                     "--returned", "3"], capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("dispatch instruction count", result.stderr)
 
 
 if __name__ == "__main__":

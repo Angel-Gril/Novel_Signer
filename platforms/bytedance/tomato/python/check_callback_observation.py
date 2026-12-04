@@ -37,6 +37,26 @@ def boundary(value):
     return value
 
 
+def check_dispatch(value, following):
+    require(isinstance(value, dict), "missing dispatch observation")
+    trace = value["instruction_trace"]
+    require(isinstance(trace, list) and len(trace) > 0 and all(type(x) is str for x in trace),
+            "missing dispatch instruction trace")
+    require(integer(value["instruction_count"], "dispatch instruction count", 1) == len(trace),
+            "dispatch instruction count differs from recorded trace")
+    observed = set(trace)
+    for role in ("callsite", "wrapper", "target"):
+        require("main:" + following[f"{role}_offset"] not in observed,
+                f"dispatch executed next callback {role}")
+    writes = value["write_observations"]
+    require(isinstance(writes, list), "missing dispatch write observations")
+    for row in writes:
+        require(row["PC"] in observed, "dispatch write PC absent from dispatch trace")
+        require(row["phase"] == "dispatch", "write belongs to a different phase")
+        integer(row["address"], "dispatch write address")
+        integer(row["width"], "dispatch write width", 1)
+
+
 def check(report, ordinal, parent=None):
     try:
         integer(ordinal, "requested ordinal", 1)
@@ -75,6 +95,8 @@ def check(report, ordinal, parent=None):
             require(row["PC"] in observed, "write PC absent from callback trace")
             integer(row["address"], "write address")
             integer(row["width"], "write width", 1)
+        if "dispatch_after_return" in report:
+            check_dispatch(report["dispatch_after_return"], following)
         events = ret["new_allocator_events"]
         require(isinstance(events, list), "missing allocator event list")
         live_delta = 0
