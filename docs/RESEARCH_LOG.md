@@ -3484,6 +3484,16 @@ foreach ($name in $names) {
 
 新增五项回归覆盖有效调度记录、损坏计数或轨迹、下一回调已经进入、写入与调度不符及实际 CLI 拒绝路径。修复前测试复现拒绝缺失，修复后 13 项回调观察器测试全部通过；第四十五条原始报告及其第四十四条相邻报告通过实际 CLI 校验。此修复检查已记录数据的内部一致性，完整父级投影仍未验证。
 
+### 2026-12-05 第四十六条空堆字符串 scope leave 返回
+
+证据等级为 `Sample verified`。单进程从前序路径连续重放，执行第四十六条 `0x288540 -> 0x26c9d0`，返回 VM 后停在第四十七条入口前。入口与第四十五条冻结报告的下一边界完全相同，复用同一栈 scope、存活空堆 StringObject 与 mutex；对象 length 为 0、payload capacity 为 1。原始 wrapper、target 和匹配 libc 解锁入口各执行一次，实际 `X0=0`，SP 与 X19–X29 恢复。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback46_empty_heap_string_scope_leave_checkpoint_20261205.json)
+
+mutex 由原线程持有的 `0x4001` 变为 `0x4000`，owner 清零；完整 48 字节与独立计算一致。实际先在 `libc:0x68e48` 清零 owner，再在 `libc:0x68e54` 更新状态半字；scope 仅在 `main:0x26c9dc` 写入原 vtable。字符串头、载荷及其余所有存活分配在回调返回时逐字节保持。allocator 事件总数保持 986，live allocation 保持 321，无新增分配或释放。回调入口至 VM 返回有 54 个指令点、8 次写入；返回后调度段另计 733 个指令点、56 次写入。下一游标为 `0x10b960`，第四十七条 wrapper/target 为 `0x288530 -> 0x26c858`，VM call、wrapper 与 target 均未执行。
+
+实际离线 CLI 以 `--returned 46 --parent CALLBACK45.json` 通过。独立复核核对了相邻 scope/字符串/mutex 身份、完整解锁字节、写入位置与顺序、分配及调度账本；五份损坏报告分别改动回调计数、下一边界、进入标记、分配事件总数与调度计数，均被拒绝，另有“mutex 仍持锁”的语义反例被拒绝。独立输出目录中的第四十五条报告与冻结原件哈希一致，六份早期报告及第四十四、四十五条冻结报告共八份既有文件保持。
+
+结论限于离线受控样本。旧第三十七条终结器的 `stop_reason` 断言仍失败并保存了具体位置，完整父级投影未通过；引用计数、完整独立 signer、线上接受和主机并发未验证。原始运行报告、损坏副本、复核器与 SHA-256 清单保留本地，公开仓库仅保存脱敏摘要与研究日志。
+
 ### 2026-11-28 第三十六条空堆字符串作用域入口
 
 证据等级为 `Sample verified`。新增私有观察器从第三十五条的冻结停点连续执行第三十六条 `0x288530 -> 0x26c858`，返回 VM 后停在第三十七条入口前。下一游标为 `0x10b674`，下一包装器及目标为 `0x288540`、`0x26c9d0`。完整第三十五条报告投影逐字段相等，前 35 条账本记录保持。[证据摘要](../platforms/bytedance/tomato/evidence/callback36_empty_heap_string_scope_checkpoint_20261128.json)
