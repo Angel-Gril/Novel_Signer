@@ -7,8 +7,6 @@
   "entry_parent_replay_matches": true,
   "post_callback_parent_projection_verified": false,
   "projection_note": "The inherited parent finalizer rejected its post-callback projection; direct callback and next-boundary invariants were independently checked.",
-  "instruction_observations_including_dispatch": 111,
-  "native_write_observations_including_dispatch": 31,
   "wrapper_entries": 1,
   "target_entries": 1,
   "return_value_x0": 0,
@@ -25,9 +23,12 @@
   "next_wrapper_offset": "0x288540",
   "next_target_offset": "0x26c9d0",
   "source_sha256": {
-    "raw_private_report": "b4b4ffc2fa104fe5aa591865425cb743f9ba481cd25a54151422b458629e6d8a",
-    "entry_private_report": "0999f7605bc7f5e7662957da41b25fa4d06c5fb0575f79e7751ae93cd3f1ff7e",
-    "observer": "0db570436456a3065e5a1342f1981e0e59271073b6cc0ac4705a46f09ddaf679",
-    "validator": "REDACTED_PRIVATE_VALIDATOR_DIGEST"
-  }
+    "private_report": "f04304d360922a0acec2d898ab8085c99f878922c72cdffccf9afa6a65697420",
+    "observer": "f937c327b309834bd5f3527d16f494951858f9caa1f042a4701279690cdfbfcc",
+    "boundary_recorder": "2420e22f4b93cecdfc2038de28aabb4d710e7353b3b3153313066eaa3c932022"
+  },
+  "instruction_observations": 111,
+  "instruction_observation_scope": "wrapper_entry_through_VM_resume",
+  "native_write_observations": 31,
+  "replayed_in_isolated_output_directory": true
 }

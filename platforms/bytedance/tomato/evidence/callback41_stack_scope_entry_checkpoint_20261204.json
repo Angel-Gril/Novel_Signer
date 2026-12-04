@@ -19,20 +19,23 @@
   "return_value_x0": 0,
   "register_and_stack_restore_verified": true,
   "scope_object_write_sequence_verified": true,
-  "scope_word_cleared_after_return": true,
   "matching_libc_lock_entries": 1,
   "mutex_state_changed": true,
   "new_allocator_events": 0,
   "live_allocations_before": 321,
   "live_allocations_after": 321,
   "native_write_observations": 31,
-  "instruction_observations_including_dispatch": 111,
   "next_callback_unentered": true,
   "complete_standalone_signer_verified": false,
   "online_acceptance_verified": false,
   "host_concurrency_verified": false,
   "source_sha256": {
-    "private_report": "REDACTED_PRIVATE_REPORT_DIGEST",
-    "observer": "REDACTED_PRIVATE_OBSERVER_DIGEST"
-  }
+    "private_report": "bffd5ab643cf046656ec1d0e84b9937f84f1b14256ea0c226a01961b45056f5c",
+    "observer": "8d58520b29c14cda61713543b4e74780e93a6130cb009382e00c6cd5723ed9bc",
+    "boundary_recorder": "2420e22f4b93cecdfc2038de28aabb4d710e7353b3b3153313066eaa3c932022"
+  },
+  "instruction_observations": 111,
+  "instruction_observation_scope": "wrapper_entry_through_VM_resume",
+  "scope_word_cleared_in_callback": true,
+  "replayed_in_isolated_output_directory": true
 }

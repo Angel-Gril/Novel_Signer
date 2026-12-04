@@ -25,13 +25,16 @@
   "live_allocations_before": 321,
   "live_allocations_after": 321,
   "native_write_observations": 8,
-  "instruction_observations_including_dispatch": 54,
   "next_callback_unentered": true,
   "complete_standalone_signer_verified": false,
   "online_acceptance_verified": false,
   "host_concurrency_verified": false,
   "source_sha256": {
-    "private_report": "REDACTED_PRIVATE_REPORT_DIGEST",
-    "observer": "REDACTED_PRIVATE_OBSERVER_DIGEST"
-  }
+    "private_report": "d2b157c8ca81073c4cabbaeecc2ef0766b1fc86b497b3937dccfe930ea380991",
+    "observer": "888eca6294f6e95e7bae278d85eecde3fdc9005c559c512d5ba49dc4d28ff54d",
+    "boundary_recorder": "2420e22f4b93cecdfc2038de28aabb4d710e7353b3b3153313066eaa3c932022"
+  },
+  "instruction_observations": 54,
+  "instruction_observation_scope": "wrapper_entry_through_VM_resume",
+  "replayed_in_isolated_output_directory": true
 }

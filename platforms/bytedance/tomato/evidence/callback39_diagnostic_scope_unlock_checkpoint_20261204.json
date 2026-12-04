@@ -18,13 +18,16 @@
   "live_allocations_before": 322,
   "live_allocations_after": 322,
   "native_write_observations": 8,
-  "instruction_observations_including_dispatch": 54,
   "post_callback_parent_projection_verified": false,
   "projection_note": "The inherited parent finalizer rejected its post-callback projection; direct callback and next-boundary invariants were independently checked.",
   "next_wrapper_offset": "0x2884cc",
   "next_target_offset": "0x2484b8",
   "source_sha256": {
-    "private_report": "REDACTED_PRIVATE_REPORT_DIGEST",
-    "observer": "561dc9e4fabd82da4632de38f3ea32c398fc8a59caf4ac5851208ee2b9026248"
-  }
+    "private_report": "990eb08385c76d1697f405cb45c965e8ef7d839143200a8dae7b75f9e0230ffd",
+    "observer": "8a7ccc9f4249d514d0ea8d50572109e85f081d47cbc8a047ed496a5926869d23",
+    "boundary_recorder": "2420e22f4b93cecdfc2038de28aabb4d710e7353b3b3153313066eaa3c932022"
+  },
+  "instruction_observations": 54,
+  "instruction_observation_scope": "wrapper_entry_through_VM_resume",
+  "replayed_in_isolated_output_directory": true
 }

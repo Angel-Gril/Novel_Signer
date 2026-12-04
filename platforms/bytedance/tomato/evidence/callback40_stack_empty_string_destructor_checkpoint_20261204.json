@@ -24,18 +24,23 @@
   "payload_free_count": 1,
   "original_libc_free_observed": true,
   "new_allocator_events": 1,
-  "new_allocator_event_kinds": ["free"],
+  "new_allocator_event_kinds": [
+    "free"
+  ],
   "live_allocations_before": 322,
   "live_allocations_after": 321,
   "native_write_observations": 23,
-  "instruction_observations_including_dispatch": 153,
   "stack_object_not_deallocated": true,
   "next_callback_unentered": true,
   "complete_standalone_signer_verified": false,
   "online_acceptance_verified": false,
   "host_concurrency_verified": false,
   "source_sha256": {
-    "private_report": "REDACTED_PRIVATE_REPORT_DIGEST",
-    "observer": "REDACTED_PRIVATE_OBSERVER_DIGEST"
-  }
+    "private_report": "be100801bd80679ceb89ff9a1a7791487e75322c4cab35f9b0c29b89e2083b4c",
+    "observer": "019da39b7a13f2bcb133a72270eeb8e06eb61fa7845d690d3213149a137ce354",
+    "boundary_recorder": "2420e22f4b93cecdfc2038de28aabb4d710e7353b3b3153313066eaa3c932022"
+  },
+  "instruction_observations": 153,
+  "instruction_observation_scope": "wrapper_entry_through_VM_resume",
+  "replayed_in_isolated_output_directory": true
 }
