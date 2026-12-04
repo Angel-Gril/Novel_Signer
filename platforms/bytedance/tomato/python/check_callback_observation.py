@@ -94,6 +94,8 @@ def check(report, ordinal, parent=None, *, parent_sha256=None):
         observed = set(trace)
         for row in writes:
             require(row["PC"] in observed, "write PC absent from callback trace")
+            if "phase" in row:
+                require(row["phase"] == "callback", "callback write belongs to a different phase")
             integer(row["address"], "write address")
             integer(row["width"], "write width", 1)
         if "dispatch_after_return" in report:

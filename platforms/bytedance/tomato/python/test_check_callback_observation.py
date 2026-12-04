@@ -103,6 +103,15 @@ class ObservationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(report, 3)
 
+    def test_callback_write_phase_when_recorded(self):
+        report = sample()
+        report["return"]["write_observations"][0]["phase"] = "callback"
+        self.assertTrue(check(report, 3)["report_consistent"])
+        for phase in ("dispatch", None, 1, ""):
+            report["return"]["write_observations"][0]["phase"] = phase
+            with self.subTest(phase=phase), self.assertRaises(ValueError):
+                check(report, 3)
+
     def test_parent_identity(self):
         candidate = sample()
         parent = dict(callback=2, next_boundary=deepcopy(candidate["entry"]["boundary"]),
