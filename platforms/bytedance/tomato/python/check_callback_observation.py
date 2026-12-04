@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
 
-from check_recorded_callback_boundary import read_report
+from check_recorded_callback_boundary import parse_report, read_report
 
 
 IDENTITY = ("callsite_offset", "cursor_offset", "wrapper_offset", "target_offset")
@@ -57,7 +58,7 @@ def check_dispatch(value, following):
         integer(row["width"], "dispatch write width", 1)
 
 
-def check(report, ordinal, parent=None):
+def check(report, ordinal, parent=None, *, parent_sha256=None):
     try:
         integer(ordinal, "requested ordinal", 1)
         require(integer(report["callback"], "callback", 1) == ordinal, "callback ordinal differs")
@@ -119,6 +120,14 @@ def check(report, ordinal, parent=None):
         require(live_after == live_before + live_delta, "live allocation count differs")
         require(isinstance(report["source_sha256"], str) and
                 re.fullmatch(r"[0-9a-f]{64}", report["source_sha256"]), "invalid observer digest")
+        parent_file_digest_verified = False
+        if "parent_report_sha256" in report["entry"]:
+            claimed_digest = report["entry"]["parent_report_sha256"]
+            require(isinstance(claimed_digest, str) and re.fullmatch(r"[0-9a-f]{64}", claimed_digest),
+                    "invalid parent report digest")
+            if parent is not None and parent_sha256 is not None:
+                require(claimed_digest == parent_sha256, "parent report digest differs from supplied file")
+                parent_file_digest_verified = True
         if parent is not None:
             require(type(parent["callback"]) is int and parent["callback"] == ordinal - 1 and
                     parent["return"]["returned"] is True, "parent callback differs")
@@ -126,6 +135,7 @@ def check(report, ordinal, parent=None):
             require(all(pending[key] == entry[key] for key in IDENTITY), "parent boundary differs")
         return dict(report_consistent=True, returned=ordinal, next_unentered=ordinal + 1,
                     instructions=len(trace), writes=len(writes),
+                    parent_file_digest_verified=parent_file_digest_verified,
                     parent_projection_verified=False)
     except (KeyError, TypeError, AttributeError, IndexError) as error:
         raise ValueError("incomplete or malformed callback observation") from error
@@ -138,8 +148,10 @@ def main():
     parser.add_argument("--parent", type=Path)
     args = parser.parse_args()
     try:
+        parent_contents = args.parent.read_bytes() if args.parent else None
         result = check(read_report(args.report), args.returned,
-                       read_report(args.parent) if args.parent else None)
+                       parse_report(parent_contents) if parent_contents is not None else None,
+                       parent_sha256=hashlib.sha256(parent_contents).hexdigest() if parent_contents is not None else None)
     except (OSError, ValueError, RecursionError) as error:
         parser.exit(1, f"UNVERIFIED: {error}\n")
     print(json.dumps(result, separators=(",", ":")))

@@ -3506,6 +3506,12 @@ mutex 由原线程持有的 `0x4001` 变为 `0x4000`，owner 清零；完整 48 
 
 同期排查 Pages 发布失败：上传的 `github-pages` 产物存在且未过期，但部署动作报未找到。提交 `2acd329` 仅将 `actions/deploy-pages` 从 v4 更新至原生 Node 24 的 v5，保留上传步骤；该提交的真实 `pages` 与 `verify` 工作流均通过。后续 `49c4346` 的 `verify` 通过，Pages 又出现相同的产物查找失败，因此前次成功不足以证明升级解决了根因。进一步单独将 `actions/upload-pages-artifact` 从 v3 更新为官方当前 v5，使用其内置的 `upload-artifact` v7；发布结果须由更新后的真实工作流核验，不将版本变更本身计为成功。
 
+### 2026-12-05 相邻回调报告的父文件哈希校验
+
+证据等级为 `Sample verified`。第四十七条报告已经记录父文件 SHA-256，但旧离线 CLI 只比较相邻回调编号和边界；将第四十六条父报告副本的 `X0` 改为 123、保持边界不变后，旧 CLI 仍接受。冻结报告未改写。现有 `--parent` 文件按同一份字节解析并计算 SHA-256，报告中的 `parent_report_sha256` 必须是有效摘要并与文件相等，格式错误、内容变化或仅字节编码变化均拒绝。[校验器](../platforms/bytedance/tomato/python/check_callback_observation.py)
+
+输出 `parent_file_digest_verified` 单独表示父文件匹配；没有摘要的旧报告仍只检查其原有范围，标记为 false。此结果不证明完整父级投影，也不验证报告由谁产生。共享严格 JSON 解析规则保留不变，使用已有解码逻辑解析已捕获字节。新增实际 CLI 回归覆盖匹配父文件、修改返回值、改变文件字节、非法或空摘要及无摘要旧报告；相关 72 项校验回归和 757 份源码检查通过。第四十七条真实报告与原父文件通过，替换父文件的副本被拒绝。
+
 ### 2026-11-28 第三十六条空堆字符串作用域入口
 
 证据等级为 `Sample verified`。新增私有观察器从第三十五条的冻结停点连续执行第三十六条 `0x288530 -> 0x26c858`，返回 VM 后停在第三十七条入口前。下一游标为 `0x10b674`，下一包装器及目标为 `0x288540`、`0x26c9d0`。完整第三十五条报告投影逐字段相等，前 35 条账本记录保持。[证据摘要](../platforms/bytedance/tomato/evidence/callback36_empty_heap_string_scope_checkpoint_20261128.json)

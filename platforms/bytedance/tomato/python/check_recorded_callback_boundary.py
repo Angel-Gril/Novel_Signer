@@ -20,6 +20,11 @@ ARGUMENT_FLAGS = tuple(
 
 def read_report(path):
     """Read JSON with exact decimal values and reject ambiguous input."""
+    return parse_report(path.read_bytes())
+
+
+def parse_report(contents):
+    """Decode captured JSON bytes using the same strict report rules."""
     def unique_fields(pairs):
         fields = {}
         for key, value in pairs:
@@ -43,7 +48,7 @@ def read_report(path):
             raise ValueError("report decimal exponent exceeds supported range")
         return number
 
-    return json.loads(path.read_bytes(), object_pairs_hook=unique_fields,
+    return json.loads(contents, object_pairs_hook=unique_fields,
                       parse_constant=reject_constant, parse_float=finite_decimal)
 
 

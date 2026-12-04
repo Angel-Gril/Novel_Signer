@@ -1,6 +1,7 @@
 """Consistency checks use synthetic data; they do not execute native code."""
 from copy import deepcopy
 from pathlib import Path
+import hashlib
 import json
 import subprocess
 import sys
@@ -176,6 +177,56 @@ class ObservationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(result.stdout, "")
             self.assertIn("dispatch instruction count", result.stderr)
+
+    def test_cli_parent_file_digest(self):
+        script = Path(__file__).with_name("check_callback_observation.py")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "observation.json"
+            parent_path = Path(directory) / "parent.json"
+            candidate = sample()
+            parent = dict(callback=2, next_boundary=deepcopy(candidate["entry"]["boundary"]),
+                          **{"return": dict(returned=True, x0=0)})
+            original = (json.dumps(parent) + "\n").encode("utf-8")
+            digest = hashlib.sha256(original).hexdigest()
+            for case in ("matching", "changed_value", "changed_bytes", "invalid_digest", "null_digest"):
+                candidate["entry"]["parent_report_sha256"] = digest
+                parent_path.write_bytes(original)
+                if case == "changed_value":
+                    changed = deepcopy(parent)
+                    changed["return"]["x0"] = 123
+                    parent_path.write_text(json.dumps(changed), encoding="utf-8")
+                elif case == "changed_bytes":
+                    parent_path.write_bytes(original + b"\n")
+                elif case == "invalid_digest":
+                    candidate["entry"]["parent_report_sha256"] = "invalid"
+                elif case == "null_digest":
+                    candidate["entry"]["parent_report_sha256"] = None
+                path.write_text(json.dumps(candidate), encoding="utf-8")
+                result = subprocess.run([sys.executable, "-B", str(script), str(path), "--returned", "3",
+                                         "--parent", str(parent_path)], capture_output=True, text=True, timeout=20)
+                with self.subTest(case=case):
+                    if case == "matching":
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertTrue(json.loads(result.stdout)["parent_file_digest_verified"])
+                    else:
+                        self.assertEqual(result.returncode, 1, result.stdout)
+                        self.assertEqual(result.stdout, "")
+                        self.assertIn("parent report digest", result.stderr)
+
+    def test_cli_parent_without_digest_keeps_legacy_scope(self):
+        script = Path(__file__).with_name("check_callback_observation.py")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "observation.json"
+            parent_path = Path(directory) / "parent.json"
+            candidate = sample()
+            parent = dict(callback=2, next_boundary=deepcopy(candidate["entry"]["boundary"]),
+                          **{"return": dict(returned=True)})
+            path.write_text(json.dumps(candidate), encoding="utf-8")
+            parent_path.write_text(json.dumps(parent), encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(script), str(path), "--returned", "3",
+                                     "--parent", str(parent_path)], capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(json.loads(result.stdout)["parent_file_digest_verified"])
 
 
 if __name__ == "__main__":
