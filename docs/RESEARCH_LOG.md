@@ -3448,6 +3448,10 @@ foreach ($name in $names) {
 
 证据等级为 `Sample verified`。从第三十八条返回状态执行第三十九条 `0x288540 -> 0x26c9d0`，原始 wrapper/target 各进入一次并返回 `X0=0`。第三十九条第二参数是第三十八条 target 的代码指针；它没有作为字符串对象被解引用。作用域内容保持不变，原始 libc 解锁路径进入一次，mutex 状态发生预期变化；没有新增或释放分配。随后在第四十条入口前停止，下一游标为 `0x10b74c`，wrapper/target 为 `0x2884cc -> 0x2484b8`。父级 finalizer 的完整投影仍未闭合，摘要只记录独立直接观察结果。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback39_diagnostic_scope_unlock_checkpoint_20261204.json)
 
+### 2026-12-04 第四十条栈空字符串析构停点
+
+证据等级为 `Sample verified`。在同一受控离线回放中执行第四十条 `0x2884cc -> 0x2484b8`。入口第一参数是栈上的空 StringObject，length 为 0、payload capacity 为 1；第二参数位于映射代码区，不作为字符串对象解引用。wrapper 和 target 各进入一次并返回，SP 与 X19–X29 恢复。原始 Bionic free 释放该 1 字节 payload，字符串对象本身保留在栈上，析构后头部恢复为空对象状态。分配账本由 322 个 live allocation、985 个事件变为 321 个、986 个事件，唯一新增事件是该 payload 的 free；未进入 deleting destructor 或 operator delete。回放随后停在第四十一条进入前，下一游标为 `0x10b770`，下一 wrapper/target 为 `0x288530 -> 0x26c858`。继承父级 finalizer 的完整投影仍未闭合，摘要只记录第四十条直接观察与下一边界不变量。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback40_stack_empty_string_destructor_checkpoint_20261204.json)
+
 ### 2026-11-28 第三十六条空堆字符串作用域入口
 
 证据等级为 `Sample verified`。新增私有观察器从第三十五条的冻结停点连续执行第三十六条 `0x288530 -> 0x26c858`，返回 VM 后停在第三十七条入口前。下一游标为 `0x10b674`，下一包装器及目标为 `0x288540`、`0x26c9d0`。完整第三十五条报告投影逐字段相等，前 35 条账本记录保持。[证据摘要](../platforms/bytedance/tomato/evidence/callback36_empty_heap_string_scope_checkpoint_20261128.json)
