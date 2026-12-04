@@ -1,0 +1,80 @@
+{
+  "evidence_label": "Sample verified",
+  "returned_callback": 48,
+  "next_unentered_callback": 49,
+  "callback_cursor": "0x10ba08",
+  "next_cursor": "0x10ba28",
+  "stop_PC": "main:0x16aa48",
+  "wrapper_offset": "0x288540",
+  "target_offset": "0x26c9d0",
+  "next_wrapper_offset": "0x2884cc",
+  "next_target_offset": "0x2484b8",
+  "prior_callbacks_replayed": 47,
+  "post_callback_parent_projection_verified": false,
+  "projection_note": "The legacy callback-37 finalizer rejected its stop_reason condition. Direct return and following-boundary observations were checked separately.",
+  "wrapper_entries": 1,
+  "target_entries": 1,
+  "return_value_x0": 0,
+  "register_and_stack_restore_verified": true,
+  "same_scope_string_and_mutex_as_callback47": true,
+  "entry_heap_string_capacity": 5,
+  "entry_heap_string_length": 4,
+  "heap_string_header_and_payload_preserved_at_return": true,
+  "all_other_live_allocation_bytes_preserved_at_return": true,
+  "scope_write_observations": [
+    {
+      "PC": "main:0x26c9dc",
+      "offset": 0,
+      "width": 8
+    }
+  ],
+  "mutex_write_observations": [
+    {
+      "PC": "libc:0x68e48",
+      "offset": 12,
+      "width": 4
+    },
+    {
+      "PC": "libc:0x68e54",
+      "offset": 8,
+      "width": 2
+    }
+  ],
+  "matching_libc_unlock_entries": 1,
+  "mutex_matches_independent_unlock_calculation": true,
+  "mutex_state_before": "0x4001",
+  "mutex_state_after": "0x4000",
+  "mutex_owner_cleared": true,
+  "new_allocator_events": 0,
+  "allocator_events_before": 986,
+  "allocator_events_after": 986,
+  "live_allocations_before": 321,
+  "live_allocations_after": 321,
+  "instruction_observations": 54,
+  "instruction_observation_scope": "wrapper_entry_through_VM_resume",
+  "native_write_observations": 8,
+  "post_return_dispatch_instruction_observations": 579,
+  "post_return_dispatch_write_observations": 46,
+  "dispatch_observation_consistency_verified": true,
+  "parent_file_digest_verified": true,
+  "reference_count_verified": false,
+  "next_callback_unentered": true,
+  "replayed_in_isolated_output_directory": true,
+  "pre_existing_report_files_preserved": 10,
+  "damaged_report_controls_rejected": 5,
+  "independent_mutex_negative_control_rejected": true,
+  "modified_parent_file_rejected": true,
+  "complete_standalone_signer_verified": false,
+  "online_acceptance_verified": false,
+  "host_concurrency_verified": false,
+  "source_sha256": {
+    "private_report": "ac70387b5da149eb6569f8c32de14fabbf750df0431b8fe07e3505276d1941b5",
+    "parent_callback47_report": "f1d5f86d74a6e97dd57e98c9e3b4b4332d454e399c4c56084f71b3e3b411fe3b",
+    "observer": "3887c36f4798c3ada8a4d0af53ea2ba83175a491afb3c42a28f5a1abc2c68d51",
+    "validator": "79bb6964084e41e3654c3c116db02f2f7c984107b4980f72c63088a3ed4fa22a",
+    "strict_json_parser": "2e09c9d4fa140e07e9c0ea2765b739297d96b84db7d65173215072eee35dfef8",
+    "private_semantic_validator": "3bfac979570ecf2f012590eb508b56257354079c1d447bb3822e9f9318486189",
+    "private_validation": "cf0f9e9112d15e3292907b26f69dddd9339f4d4178e55ab46a5bf34eed91a168",
+    "private_verification_manifest": "781808eae57e70a7cf4c7472e81f5a6907defd09f3e7a70e27181c89df89d00f"
+  }
+}
