@@ -3456,6 +3456,10 @@ foreach ($name in $names) {
 
 证据等级为 `Sample verified`。在同一受控离线回放中执行第四十一条 `0x288530 -> 0x26c858`。入口第一参数是此前构造并复用的栈对象，第二参数为 `NULL`；wrapper 和 target 各进入一次并返回，实际返回寄存器 `X0=0`，SP 与 X19–X29 恢复。原始 libc `pthread_mutex_lock` 路径进入一次，scope 对象按原始四段写入 vtable、状态和 word，word 在返回后被调度段清零；对应 mutex 状态发生一次预期变化。没有新增 allocator 事件，live allocation 保持 321 个。回放随后停在第四十二条进入前，下一游标为 `0x10b7fc`，下一 wrapper/target 为 `0x288540 -> 0x26c9d0`。继承父级 finalizer 的完整投影仍未闭合，摘要只记录第四十一条直接观察与下一边界不变量。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback41_stack_scope_entry_checkpoint_20261204.json)
 
+### 2026-12-04 第四十二条栈 scope leave 停点
+
+证据等级为 `Sample verified`。在同一受控离线回放中执行第四十二条 `0x288540 -> 0x26c9d0`。入口第一参数是第四十一条建立的栈 scope，第二参数匹配 scope target 代码指针；wrapper 和 target 各进入一次并返回，实际返回 `X0=0`，SP 与 X19–X29 恢复。scope word 保持为空，原始 libc `pthread_mutex_unlock` 路径进入一次，选定 mutex 从当前线程持有态转为空闲态。没有新增 allocator 事件，live allocation 保持 321 个。回放随后停在第四十三条进入前，下一游标为 `0x10b824`，下一 wrapper/target 为 `0x288530 -> 0x26c858`。继承父级 finalizer 的完整投影仍未闭合，摘要只记录第四十二条直接观察与下一边界不变量。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback42_stack_scope_leave_checkpoint_20261204.json)
+
 ### 2026-11-28 第三十六条空堆字符串作用域入口
 
 证据等级为 `Sample verified`。新增私有观察器从第三十五条的冻结停点连续执行第三十六条 `0x288530 -> 0x26c858`，返回 VM 后停在第三十七条入口前。下一游标为 `0x10b674`，下一包装器及目标为 `0x288540`、`0x26c9d0`。完整第三十五条报告投影逐字段相等，前 35 条账本记录保持。[证据摘要](../platforms/bytedance/tomato/evidence/callback36_empty_heap_string_scope_checkpoint_20261128.json)
