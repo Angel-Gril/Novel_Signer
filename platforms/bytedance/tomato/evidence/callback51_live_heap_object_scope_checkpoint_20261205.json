@@ -1,0 +1,98 @@
+{
+  "evidence_label": "Sample verified",
+  "returned_callback": 51,
+  "next_unentered_callback": 52,
+  "callback_cursor": "0x10ba7c",
+  "next_cursor": "0x10bab4",
+  "stop_PC": "main:0x16aa48",
+  "wrapper_offset": "0x288530",
+  "target_offset": "0x26c858",
+  "next_wrapper_offset": "0x288540",
+  "next_target_offset": "0x26c9d0",
+  "prior_callbacks_replayed": 50,
+  "post_callback_parent_projection_verified": false,
+  "projection_note": "The legacy callback-37 finalizer rejected its stop_reason condition. Direct return and following-boundary observations were checked separately.",
+  "wrapper_entries": 1,
+  "target_entries": 1,
+  "return_value_x0": 0,
+  "register_and_stack_restore_verified": true,
+  "word_live_allocation_size": 88,
+  "word_current_live_allocation_provenance_verified": true,
+  "entry_provenance_probe_matches_admission": true,
+  "word_business_type_verified": false,
+  "recognized_string_layout": false,
+  "word_allocation_bytes_preserved_at_return": true,
+  "all_other_live_allocation_bytes_preserved_at_return": true,
+  "scope_write_observations": [
+    {
+      "PC": "main:0x26c89c",
+      "offset": 0,
+      "width": 8
+    },
+    {
+      "PC": "main:0x26c8a0",
+      "offset": 8,
+      "width": 4
+    },
+    {
+      "PC": "main:0x26c8a4",
+      "offset": 16,
+      "width": 8
+    },
+    {
+      "PC": "main:0x26c964",
+      "offset": 8,
+      "width": 4
+    }
+  ],
+  "mutex_write_observations": [
+    {
+      "PC": "libc:0x68ba0",
+      "offset": 8,
+      "width": 2
+    },
+    {
+      "PC": "libc:0x68bb8",
+      "offset": 12,
+      "width": 4
+    }
+  ],
+  "matching_libc_lock_entries": 1,
+  "mutex_matches_independent_lock_calculation": true,
+  "mutex_state_before": "0x4000",
+  "mutex_state_after": "0x4001",
+  "mutex_owner_matches_original_thread": true,
+  "new_allocator_events": 0,
+  "allocator_events_before": 987,
+  "allocator_events_after": 987,
+  "live_allocations_before": 320,
+  "live_allocations_after": 320,
+  "instruction_observations": 111,
+  "instruction_observation_scope": "wrapper_entry_through_VM_resume",
+  "native_write_observations": 31,
+  "post_return_dispatch_instruction_observations": 1017,
+  "post_return_dispatch_write_observations": 75,
+  "parent_file_digest_verified": true,
+  "stack_reference_pair_scan_matches": 0,
+  "reference_count_verified": false,
+  "next_callback_unentered": true,
+  "replayed_in_isolated_output_directory": true,
+  "pre_existing_report_files_preserved": 13,
+  "damaged_report_controls_rejected": 6,
+  "scope_semantic_negative_controls_rejected": 3,
+  "modified_parent_file_rejected": true,
+  "final_manifest_verified_files": 41,
+  "complete_standalone_signer_verified": false,
+  "online_acceptance_verified": false,
+  "host_concurrency_verified": false,
+  "source_sha256": {
+    "private_report": "6c26f78877666b704ce4d2d3aa0641e30198c748ce1757537295fc361c4e1ead",
+    "parent_callback50_report": "8588887d65061d5b854b7916209888f7c82ef019e0dceea18d76c74a2c64e129",
+    "observer": "9c1a2fe3ce4699de7abffed076d4df70126cc5a5e47bd4f300f9aab3a9b31932",
+    "validator": "9a516100cb0b9d0d1a26c9cc1f10b37ec0476f91c912884bf09ba5c05112d8d6",
+    "strict_json_parser": "2e09c9d4fa140e07e9c0ea2765b739297d96b84db7d65173215072eee35dfef8",
+    "private_semantic_validator": "203c5d3cbd292d5399b872c2cdcb78c94b6e6ae2f13b5bf97ea8835e8551849d",
+    "private_validation": "aacc38afbd9c71616e8a583064855f9149138eeb5c9ec757a91192d8b4cb6d04",
+    "private_verification_manifest": "f5059f9723449e7ce8d4441d7e37ec1a9e521e1abeaf28a082407b0d8ca71fe4"
+  }
+}
