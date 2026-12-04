@@ -1,0 +1,83 @@
+{
+  "evidence_label": "Sample verified",
+  "returned_callback": 45,
+  "next_unentered_callback": 46,
+  "callback_cursor": "0x10b8c0",
+  "next_cursor": "0x10b938",
+  "stop_PC": "main:0x16aa48",
+  "wrapper_offset": "0x288530",
+  "target_offset": "0x26c858",
+  "next_wrapper_offset": "0x288540",
+  "next_target_offset": "0x26c9d0",
+  "prior_callbacks_replayed": 44,
+  "post_callback_parent_projection_verified": false,
+  "projection_note": "The legacy callback-37 finalizer rejected its stop_reason condition. Direct return and following-boundary observations were checked separately.",
+  "wrapper_entries": 1,
+  "target_entries": 1,
+  "return_value_x0": 0,
+  "register_and_stack_restore_verified": true,
+  "entry_heap_string_capacity": 1,
+  "entry_heap_string_length": 0,
+  "heap_string_header_and_payload_preserved_at_return": true,
+  "all_other_live_allocation_bytes_preserved_at_return": true,
+  "scope_write_observations": [
+    {
+      "PC": "main:0x26c89c",
+      "offset": 0,
+      "width": 8
+    },
+    {
+      "PC": "main:0x26c8a0",
+      "offset": 8,
+      "width": 4
+    },
+    {
+      "PC": "main:0x26c8a4",
+      "offset": 16,
+      "width": 8
+    },
+    {
+      "PC": "main:0x26c964",
+      "offset": 8,
+      "width": 4
+    }
+  ],
+  "mutex_write_observations": [
+    {
+      "PC": "libc:0x68ba0",
+      "offset": 8,
+      "width": 2
+    },
+    {
+      "PC": "libc:0x68bb8",
+      "offset": 12,
+      "width": 4
+    }
+  ],
+  "matching_libc_lock_entries": 1,
+  "mutex_matches_independent_lock_calculation": true,
+  "new_allocator_events": 0,
+  "live_allocations_before": 321,
+  "live_allocations_after": 321,
+  "instruction_observations": 111,
+  "instruction_observation_scope": "wrapper_entry_through_VM_resume",
+  "native_write_observations": 31,
+  "post_return_dispatch_instruction_observations": 974,
+  "post_return_dispatch_write_observations": 69,
+  "stack_reference_pair_scan_matches": 0,
+  "reference_count_verified": false,
+  "next_callback_unentered": true,
+  "replayed_in_isolated_output_directory": true,
+  "pre_existing_report_files_preserved": 7,
+  "damaged_report_controls_rejected": 4,
+  "complete_standalone_signer_verified": false,
+  "online_acceptance_verified": false,
+  "host_concurrency_verified": false,
+  "source_sha256": {
+    "private_report": "4cdfd791fe7d4ff9c0c3cf48fed87b701a153d323e882c5e372232cc9b5d3262",
+    "parent_callback44_report": "437a8dd3c2fcfb1f85b45eb81f048bfd8a54e69e5cf26c02c334b1773536734f",
+    "observer": "79d26e047ebfaceb811b5a49a42ece9d284e114c018efbc7dab4051171429974",
+    "validator": "c6cb9272bdfab1eb9a5a9e88711ab4e15971abcc5b0dd7f538fffc9b5a5bba0c",
+    "private_validation": "054a144dee1db808afca1f96d78923032351a21f5aac86e828f65324ad5a2707"
+  }
+}

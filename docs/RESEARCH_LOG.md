@@ -3470,6 +3470,14 @@ foreach ($name in $names) {
 
 [离线校验器](../platforms/bytedance/tomato/python/check_callback_observation.py) 可运行 `python check_callback_observation.py REPORT.json --returned 44 --parent CALLBACK43.json`，检查轨迹计数、入口次数、返回状态、写入计数、分配账本和相邻边界的一致性。此检查读取已保存的报告，不能证明完整父级投影或线上接受。8 项新增回归覆盖零计数、缺失边界、重复入口、错误返回、寄存器恢复、分配账本矛盾和实际 CLI 正反例。
 
+### 2026-12-04 第四十五条空堆字符串 scope 入口返回
+
+证据等级为 `Sample verified`。从第四十四条保存的下一边界连续重放，执行第四十五条 `0x288530 -> 0x26c858`，随后停在第四十六条入口前。第一参数复用既有栈 scope，第二参数是另一个存活的 24 字节空 StringObject，length 为 0、payload capacity 为 1。原始 wrapper、target 和匹配 libc 加锁入口各进入一次；四次 scope 写入及 mutex 状态写入顺序均按原始指令位置核对。完整 mutex 返回状态与入口状态、线程归属独立计算的结果一致，实际 `X0=0`，SP 与 X19–X29 恢复。字符串对象头、载荷及其余所有存活分配在回调返回时逐字节保持，allocator 事件无新增，live allocation 保持 321 个。[脱敏证据摘要](../platforms/bytedance/tomato/evidence/callback45_empty_heap_string_scope_checkpoint_20261204.json)
+
+本次回调入口至 VM 返回共 111 个指令点、31 次写入；返回后到下一边界的调度段另有 974 个指令点、69 次写入。下一游标为 `0x10b938`，第四十六条 wrapper/target 为 `0x288540 -> 0x26c9d0`，均尚未进入。栈范围扫描没有找到该对象与存活四字节计数器的配对，因此本摘要不宣称已验证引用计数。继承父级完整投影仍停在旧第三十七条后处理器的 `stop_reason` 断言，直接观察结果不替代完整投影校验。
+
+此次使用独立输出目录，既有六份早期报告及第四十四条冻结报告的 SHA-256 在运行前后保持。实际离线校验器以 `--returned 45 --parent CALLBACK44.json` 通过，并拒绝四份分别损坏指令计数、下一边界、未进入标记和 allocator 事件总数的报告。原始记录、失败位置及来源哈希清单保留在本地；公开仓库只归档脱敏摘要。
+
 ### 2026-11-28 第三十六条空堆字符串作用域入口
 
 证据等级为 `Sample verified`。新增私有观察器从第三十五条的冻结停点连续执行第三十六条 `0x288530 -> 0x26c858`，返回 VM 后停在第三十七条入口前。下一游标为 `0x10b674`，下一包装器及目标为 `0x288540`、`0x26c9d0`。完整第三十五条报告投影逐字段相等，前 35 条账本记录保持。[证据摘要](../platforms/bytedance/tomato/evidence/callback36_empty_heap_string_scope_checkpoint_20261128.json)
