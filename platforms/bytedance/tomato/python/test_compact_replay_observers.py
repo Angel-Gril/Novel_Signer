@@ -2,13 +2,14 @@ from compact_replay_observers import compact_completed_observers
 
 
 class Sample:
-    trace41 = [1]
-    writes41 = {"x": 1}
-    payload_bytes41 = b"payload"
-    state41 = {"keep": True}
-    events41 = [["alloc"]]
-    shadow41 = bytearray(b"shadow")
-    trace52 = [2]
+    def __init__(self):
+        self.trace41 = [1]
+        self.writes41 = {"x": 1}
+        self.payload_bytes41 = b"payload"
+        self.state41 = {"keep": True}
+        self.events41 = [["alloc"]]
+        self.shadow41 = bytearray(b"shadow")
+        self.trace52 = [2]
 
 
 def main() -> None:
