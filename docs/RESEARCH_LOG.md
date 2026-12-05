@@ -29,6 +29,12 @@ checkpoint，避免重新累积整条祖先链。
 第 53 条 native 目标失败或返回。资源限制记录在公开证据的
 `direct_boundary_attempt` 中；后续必须实现磁盘 checkpoint，而不是重复整链重放。
 
+2026-12-06：新增受控 Unicorn checkpoint 编解码器与 synthetic round-trip 测试。
+编解码器保存 context、映射区权限和完整字节，并校验压缩快照哈希；恢复操作在
+未绑定 allocator/JNI 控制器时明确拒绝。测试覆盖字节、寄存器恢复和未绑定恢复拒绝，
+但尚未把真实第 53 条运行状态写入磁盘：当前连续祖先链仍在边界前达到约 100 MB
+工作集，真实 checkpoint 采集仍待拆除更深层观察器缓存后完成。
+
 2026-11-21：**Sample verified**：同一 Unicorn CPU 执行已解析的
 `+0x32a444` 共享读锁回调。原版锁/解锁 helper 正常返回，接收对象 `+0x88`
 的四字节读者数 0→1，观察的 `0x90` 字节对象内其余字节完全保留。
