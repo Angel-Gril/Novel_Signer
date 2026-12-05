@@ -87,5 +87,25 @@
     "layout_inspector": "078a432f522daf5116c363baaedf6ed9de308c60f0906cc4e38d3ad36ecf3e6f",
     "startup_failure_record": "0d33e8787f967f8b795bb3c86673473abbd5cb1ad68bc5c1e52ce61eccc364f1",
     "python_runtime": "88e547e6160eda6c938fad53acaa2e794d98df74acc0a0c1a42ffb67bd4f82ae"
+  },
+  "callback53_followup": {
+    "entry_probe_verified": true,
+    "entry_probe_source_sha256": "b59486a07c818e5052f77e331ea17f2af3b7e56f82155f2980db55149d1cc344",
+    "entry_probe_report_sha256": "4395023468030d7e1af9b59ffd9d58dd8acf6c9b4400a78977143e005ad54671",
+    "entry_probe_cursor": "0x10bad8",
+    "entry_probe_target_offset": "0x248344",
+    "entry_probe_wrapper_offset": "0x2885d0",
+    "entry_probe_vm_callback_executed": false,
+    "entry_probe_wrapper_entered": false,
+    "entry_probe_target_entered": false,
+    "return_observation_verified": false,
+    "return_attempts_stopped_for_low_memory": 4,
+    "return_attempt_stop_reason": "ancestor replay working set exceeded low-resource threshold before callback-53 entry; no native target failure observed",
+    "historical_same_target_reference": {
+      "instruction_observations": 157,
+      "native_write_observations": 28,
+      "source": "advance_after_constructor_callback_20261125.json",
+      "is_current_callback53_return_evidence": false
+    }
   }
 }
