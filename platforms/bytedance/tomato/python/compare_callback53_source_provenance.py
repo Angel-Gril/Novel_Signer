@@ -13,7 +13,8 @@ def main() -> int:
     args = p.parse_args()
     current = json.loads(args.current.read_text(encoding="utf-8"))
     historical_root = json.loads(args.historical.read_text(encoding="utf-8"))
-    row = historical_root["rows"][0]
+    rows = historical_root["rows"] if isinstance(historical_root, dict) else historical_root
+    row = rows[0]
     result = {
         "object_address_matches": int(current["arg1"]) == int(row["object_address"], 16),
         "current_source_address": hex(current["arg2"]),
