@@ -47,7 +47,10 @@ def restore_cpu(cpu, compressed: bytes, *, controller_bound: bool) -> dict:
     """Restore bytes/context only after the caller supplies live bindings."""
     if not controller_bound:
         raise ValueError("refusing restore without allocator/JNI controller binding")
+    compressed_sha256 = hashlib.sha256(compressed).hexdigest()
     payload = pickle.loads(zlib.decompress(compressed))
+    if not isinstance(payload, dict) or "context" not in payload or "regions" not in payload:
+        raise ValueError("invalid checkpoint payload")
     existing = list(cpu.mem_regions())
     mapped_regions = 0
     for region in payload["regions"]:
@@ -73,6 +76,26 @@ def restore_cpu(cpu, compressed: bytes, *, controller_bound: bool) -> dict:
     cpu.context_restore(payload["context"])
     return {"region_count": len(payload["regions"]), "mapped_regions": mapped_regions, "restored": True,
             "execution_after_restore": False}
+
+
+def verify_checkpoint(compressed: bytes, metadata: dict) -> dict:
+    """Preflight a checkpoint without binding or executing a controller."""
+    actual = hashlib.sha256(compressed).hexdigest()
+    expected = metadata.get("compressed_sha256")
+    if expected and actual != expected:
+        raise ValueError("checkpoint compressed digest differs")
+    payload = pickle.loads(zlib.decompress(compressed))
+    regions = payload.get("regions")
+    if not isinstance(regions, list) or len(regions) != metadata.get("region_count"):
+        raise ValueError("checkpoint region count differs")
+    rows = []
+    for region, expected_row in zip(regions, metadata.get("regions", []), strict=True):
+        row = region.as_json()
+        if row != expected_row:
+            raise ValueError("checkpoint region digest or layout differs")
+        rows.append(row)
+    return {"valid": True, "compressed_sha256": actual, "region_count": len(rows),
+            "controller_required": True, "execution_performed": False}
 
 
 def write_checkpoint(path: Path, compressed: bytes, metadata: dict) -> None:

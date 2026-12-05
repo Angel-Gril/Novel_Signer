@@ -4,7 +4,7 @@ import tempfile
 from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM
 from unicorn import arm64_const as arm
 
-from checkpoint_codec import capture_cpu, restore_cpu
+from checkpoint_codec import capture_cpu, restore_cpu, verify_checkpoint
 
 
 def main() -> None:
@@ -15,6 +15,7 @@ def main() -> None:
     cpu.reg_write(arm.UC_ARM64_REG_PC, 0x100000)
     compressed, metadata = capture_cpu(cpu, controller_bound=True,
                                        ledger_summary={"allocator_events": 0})
+    assert verify_checkpoint(compressed, metadata)["valid"]
     cpu.mem_write(0x100000, b"damaged")
     cpu.reg_write(arm.UC_ARM64_REG_X0, 0)
     restored = restore_cpu(cpu, compressed, controller_bound=True)
@@ -35,6 +36,14 @@ def main() -> None:
         pass
     else:
         raise AssertionError("partial-overlap restore accepted")
+    damaged = bytearray(compressed)
+    damaged[-1] ^= 1
+    try:
+        verify_checkpoint(bytes(damaged), metadata)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("damaged checkpoint accepted")
     print("checkpoint_codec_roundtrip=true controller_guard=true")
 
 
