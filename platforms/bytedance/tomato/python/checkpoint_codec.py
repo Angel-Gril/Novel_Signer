@@ -54,7 +54,7 @@ def capture_cpu(cpu, *, controller_bound: bool, ledger_summary: dict) -> tuple[b
 
 def _decode(compressed: bytes) -> tuple[dict, object, list[memoryview]]:
     view = memoryview(compressed)
-    if not view.tobytes().startswith(MAGIC):
+    if bytes(view[:len(MAGIC)]) != MAGIC:
         raise ValueError("unsupported checkpoint format")
     pos = len(MAGIC)
     if pos + 4 > len(view):
