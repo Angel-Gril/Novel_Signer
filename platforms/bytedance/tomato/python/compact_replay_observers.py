@@ -19,8 +19,8 @@ _RETAIN = ("state", "events", "live", "entry", "parent", "shadow", "protected", 
 
 
 def _ordinal(field: str) -> int | None:
-    digits = re.findall(r"(?<![a-z])([1-9][0-9]*)", field.casefold())
-    return int(digits[-1]) if digits else None
+    match = re.search(r"([1-9][0-9]*)$", field.casefold())
+    return int(match.group(1)) if match else None
 
 
 def _is_transient(field: str) -> bool:
