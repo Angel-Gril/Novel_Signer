@@ -48,13 +48,30 @@ def restore_cpu(cpu, compressed: bytes, *, controller_bound: bool) -> dict:
     if not controller_bound:
         raise ValueError("refusing restore without allocator/JNI controller binding")
     payload = pickle.loads(zlib.decompress(compressed))
+    existing = list(cpu.mem_regions())
+    mapped_regions = 0
     for region in payload["regions"]:
-        existing = {start: (end, perms) for start, end, perms in cpu.mem_regions()}
-        if region.start not in existing:
+        overlaps = [
+            (start, end, perms) for start, end, perms in existing
+            if start <= region.end and region.start <= end
+        ]
+        covers = [
+            (start, end, perms) for start, end, perms in overlaps
+            if start <= region.start and region.end <= end
+        ]
+        if covers:
+            # A controller may have installed the same image/stack mapping.
+            # Reuse it; mem_map on an existing range is unsafe and can fail.
+            pass
+        elif overlaps:
+            raise ValueError("checkpoint region partially overlaps an existing mapping")
+        else:
             cpu.mem_map(region.start, len(region.data), region.perms)
+            existing.append((region.start, region.end, region.perms))
+            mapped_regions += 1
         cpu.mem_write(region.start, region.data)
     cpu.context_restore(payload["context"])
-    return {"region_count": len(payload["regions"]), "restored": True,
+    return {"region_count": len(payload["regions"]), "mapped_regions": mapped_regions, "restored": True,
             "execution_after_restore": False}
 
 

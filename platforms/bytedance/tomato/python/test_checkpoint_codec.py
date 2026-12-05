@@ -20,13 +20,22 @@ def main() -> None:
     restored = restore_cpu(cpu, compressed, controller_bound=True)
     assert cpu.mem_read(0x100000, len(b"checkpoint-test")) == b"checkpoint-test"
     assert cpu.reg_read(arm.UC_ARM64_REG_X0) == 0x1234
-    assert restored["restored"] and metadata["region_count"] == 1
+    assert restored["restored"] and restored["mapped_regions"] == 0 and metadata["region_count"] == 1
     try:
         restore_cpu(cpu, compressed, controller_bound=False)
     except ValueError:
         pass
     else:
         raise AssertionError("unbound restore accepted")
+    other = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    other.mem_map(0x100000, 0x2000)
+    other.mem_map(0x200000, 0x1000)
+    try:
+        restore_cpu(other, compressed, controller_bound=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("partial-overlap restore accepted")
     print("checkpoint_codec_roundtrip=true controller_guard=true")
 
 
