@@ -1,0 +1,37 @@
+{
+  "evidence_label": "Historical comparison; current return unverified",
+  "current_callback": 53,
+  "same_target_offsets": {
+    "wrapper": "0x2885d0",
+    "target": "0x248344"
+  },
+  "same_input_provenance": true,
+  "current_entry": {
+    "arg1": "0x7004d1d8",
+    "arg2": "0x126a1038",
+    "wrapper_entered": false,
+    "target_entered": false,
+    "returned": false
+  },
+  "historical_post_reader_entry": {
+    "arg1": "0x7004cff0",
+    "arg2": "0x1232fe64",
+    "wrapper_entered": true,
+    "target_entered": true,
+    "returned": true,
+    "returned_x0": "0x136d82b0",
+    "target_body_observations": 152
+  },
+  "arguments_match": false,
+  "historical_return_reusable_for_current": false,
+  "current_callback53_return_verified": false,
+  "source_sha256": {
+    "current_entry_probe_report": "4395023468030d7e1af9b59ffd9d58dd8acf6c9b4400a78977143e005ad54671",
+    "historical_post_reader_report": "93ac938ac09dbd0f35242670c75a5c9b588df34f0cf4a298be2112430c0aa8b0"
+  },
+  "limitations": [
+    "The historical report is from a different object and source allocation.",
+    "No current callback-53 wrapper or target instruction has entered.",
+    "A current live checkpoint is still required for return evidence."
+  ]
+}
