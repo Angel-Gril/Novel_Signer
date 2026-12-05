@@ -1,5 +1,12 @@
 # Checkpoint log
 
+2026-12-06：第 53 条返回继续保持未验证。完整父链回放曾在低性能主机上运行数十分钟至数小时，
+没有进入第 53 条或写出返回报告；本轮停止了无产出的长跑。私有驱动接入已测试的
+`compact_replay_observers`，释放已完成回调的临时 trace/write 缓冲；同时将 checkpoint codec
+改为按映射分块压缩，避免捕获时同时保留完整映射、pickle 和压缩副本。codec 往返、controller
+绑定保护、部分重叠拒绝、Python 编译（770 文件）通过；公开扫描器因仓库扫描超过本轮 30 秒预算
+被中止，未标记为通过。该优化不产生新的运行证据，也不改变第 52 条或第 53 条的结论。
+
 2026-12-06：复用了当前 admission 的 descriptor、object、source 数值地址执行 wrapper-target
 控制。wrapper 与 target 均进入，参数绑定正确，申请 33 字节并返回新 payload；由于
 当前报告未导出源字节，对象和源串内容仍为 synthetic，结果不替代冻结链第 53 条返回
