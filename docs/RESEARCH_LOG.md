@@ -1,5 +1,10 @@
 # Checkpoint log
 
+2026-12-06：复用了当前 admission 的 descriptor、object、source 数值地址执行 wrapper-target
+控制。wrapper 与 target 均进入，参数绑定正确，申请 33 字节并返回新 payload；由于
+当前报告未导出源字节，对象和源串内容仍为 synthetic，结果不替代冻结链第 53 条返回
+证据。见[同地址拓扑控制摘要](../platforms/bytedance/tomato/evidence/callback53_same_address_topology_control_20261206.json)。
+
 2026-12-05：**Sample verified**：在冻结的第 51 条返回状态上继续执行原生第 52 条
 回调 `+0x288540 -> +0x26c9d0`。回调返回 `X0=0`，SP 与 X19-X29 恢复，
 并在 `+0x16aa4c` 前停下；下一边界解析为第 53 条
