@@ -28,8 +28,7 @@ def main() -> None:
     else:
         raise AssertionError("unbound restore accepted")
     other = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-    other.mem_map(0x100000, 0x2000)
-    other.mem_map(0x200000, 0x1000)
+    other.mem_map(0x100000, 0x1000)
     try:
         restore_cpu(other, compressed, controller_bound=True)
     except ValueError:

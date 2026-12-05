@@ -12,7 +12,8 @@ def main() -> int:
     parser.add_argument("historical", type=Path)
     args = parser.parse_args()
     admission = json.loads(args.admission.read_text(encoding="utf-8"))
-    historical = json.loads(args.historical.read_text(encoding="utf-8"))
+    historical_root = json.loads(args.historical.read_text(encoding="utf-8"))
+    historical = historical_root.get("constructor_continuation", historical_root)
     fields = {
         "wrapper_offset": historical.get("wrapper_offset"),
         "target_offset": historical.get("target_offset"),
