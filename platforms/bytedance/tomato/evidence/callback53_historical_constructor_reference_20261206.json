@@ -1,0 +1,42 @@
+{
+  "evidence_label": "Historical reference alignment",
+  "current_callback": 53,
+  "current_entry": {
+    "cursor_offset": "0x10bad8",
+    "wrapper_offset": "0x2885d0",
+    "target_offset": "0x248344",
+    "VM_callback_executed": false,
+    "wrapper_entered": false,
+    "target_entered": false
+  },
+  "historical_same_target_reference": {
+    "wrapper_offset": "0x2885d0",
+    "target_offset": "0x248344",
+    "returned": true,
+    "instruction_observations": 157,
+    "native_write_observations": 28,
+    "source_length": 32,
+    "result_capacity": 33,
+    "result_length": 32,
+    "successful_allocation_bytes": 33,
+    "owned_copy_distinct_from_source": true,
+    "payload_equal_source_including_NUL": true,
+    "stop_reason": "constructor_VM_resume_before_execution"
+  },
+  "alignment": {
+    "current_entry_matches_historical_target": true,
+    "current_callback53_return_verified": false,
+    "historical_reference_is_not_current_return_evidence": true
+  },
+  "source_sha256": {
+    "current_entry_probe_report": "4395023468030d7e1af9b59ffd9d58dd8acf6c9b4400a78977143e005ad54671",
+    "historical_reference_report": "59279dd854823ad0e191b0900b20614aca343c9ad4c52491f9c3e5ed11ee7e83",
+    "current_entry_probe": "6258035ad2900226891f6a99cd38efaa0817cf093256b430bb64414f095c4915",
+    "comparator": "d1a347818b4f904f7c8a30c17ce44ed51a1ddcc8b36802dc1aafc2464d996f38"
+  },
+  "limitations": [
+    "The current callback-53 wrapper and target have not entered in the frozen run.",
+    "The historical return does not establish current callback-53 execution.",
+    "A disk checkpoint with live allocator/JNI bindings is still required for current return evidence."
+  ]
+}
