@@ -1,0 +1,30 @@
+{
+  "evidence_label": "Independent wrapper-target control",
+  "current_callback": 53,
+  "wrapper_offset": "0x2885d0",
+  "target_offset": "0x248344",
+  "wrapper_entered": true,
+  "target_entered": true,
+  "descriptor_argument_binding": true,
+  "source_length": 32,
+  "allocation_request_bytes": 33,
+  "native_write_count": 10,
+  "write_sites": [
+    {"PC": "0x248344", "width": 8},
+    {"PC": "0x248344", "width": 8},
+    {"PC": "0x248348", "width": 8},
+    {"PC": "0x248350", "width": 8},
+    {"PC": "0x248350", "width": 8},
+    {"PC": "0x248360", "width": 8},
+    {"PC": "0x24837c", "width": 4},
+    {"PC": "0x24837c", "width": 4},
+    {"PC": "0x248388", "width": 8},
+    {"PC": "0x347f60", "width": 33}
+  ],
+  "instruction_count": 32,
+  "returned_x0_is_new_payload": true,
+  "library_sha256": "712384bd0e310fded0ae9b6441c2a264dd356dfaf1ef42d2ebc3c790fdd9269c",
+  "libc_sha256": "d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db",
+  "current_frozen_callback53_return_verified": false,
+  "limitation": "Fresh synthetic object/source pages; this does not establish frozen callback-53 return evidence."
+}

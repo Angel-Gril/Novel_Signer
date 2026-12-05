@@ -31,6 +31,11 @@ NUL 结尾源串。目标真实申请 33 字节，执行对象字段写入并复
 allocator 行为，使用了独立对象与源串，不能作为冻结链第 53 条当前返回证据。见
 [目标函数控制摘要](../platforms/bytedance/tomato/evidence/callback53_target_function_control_20261206.json)。
 
+随后执行了完整 wrapper `+0x2885d0 -> +0x248344` 独立控制。descriptor 参数绑定
+正确，wrapper 与 target 均进入，真实申请 33 字节并返回新 payload 指针；观察到
+32 个指令点和 10 次写入。该控制使用新建对象／源串页面，仍不替代冻结链第 53 条
+当前返回证据。见[wrapper-target 控制摘要](../platforms/bytedance/tomato/evidence/callback53_wrapper_target_control_20261206.json)。
+
 随后尝试了同一进程直接从第 52 条边界继续第 53 条，并在边界切换时清空前序
 观察器缓存；该方案仍在到达第 53 条前达到约 110 MB 工作集后停止，未观察到
 第 53 条 native 目标失败或返回。资源限制记录在公开证据的
