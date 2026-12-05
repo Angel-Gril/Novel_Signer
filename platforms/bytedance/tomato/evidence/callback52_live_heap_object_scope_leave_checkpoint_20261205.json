@@ -99,13 +99,20 @@
     "entry_probe_wrapper_entered": false,
     "entry_probe_target_entered": false,
     "return_observation_verified": false,
-    "return_attempts_stopped_for_low_memory": 4,
+    "return_attempts_stopped_for_low_memory": 5,
     "return_attempt_stop_reason": "ancestor replay working set exceeded low-resource threshold before callback-53 entry; no native target failure observed",
     "historical_same_target_reference": {
       "instruction_observations": 157,
       "native_write_observations": 28,
       "source": "advance_after_constructor_callback_20261125.json",
       "is_current_callback53_return_evidence": false
+    },
+    "direct_boundary_attempt": {
+      "source_sha256": "48e48587cee16346fdbc3526f686463f27e8d93b3a79c6700764e1a3119d24db",
+      "result": "stopped_before_callback53_return",
+      "working_set_bytes_observed": 109699072,
+      "callback53_return_observed": false,
+      "disk_checkpoint_needed": true
     }
   }
 }
