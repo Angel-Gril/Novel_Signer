@@ -29,6 +29,19 @@ def _canonical_digest(value: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _canonical_mapping(value: object, label: str) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError(f"controller {label} must be a dictionary")
+    try:
+        encoded = json.dumps(value, separators=(",", ":"), sort_keys=True,
+                             ensure_ascii=True).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"controller {label} must be JSON serializable") from exc
+    if len(encoded) > MAX_HEADER:
+        raise ValueError(f"controller {label} is too large")
+    return json.loads(encoded)
+
+
 def _controller_value(controller: object, names: tuple[str, ...], label: str):
     for name in names:
         if not hasattr(controller, name):
@@ -65,13 +78,8 @@ def _controller_snapshot(controller: object) -> tuple[str, str, dict, dict]:
     if not isinstance(ledger, dict) or not isinstance(boundary, dict):
         raise ValueError("controller ledger summary and boundary must be dictionaries")
     # Round-trip through JSON to ensure later comparisons cannot depend on a
-    # mutable/custom mapping implementation.
-    try:
-        ledger = json.loads(json.dumps(ledger, separators=(",", ":"), sort_keys=True))
-        boundary = json.loads(json.dumps(boundary, separators=(",", ":"), sort_keys=True))
-    except (TypeError, ValueError) as exc:
-        raise ValueError("checkpoint controller state must be JSON serializable") from exc
-    return identity, version, ledger, boundary
+    # mutable/custom mapping implementation, while bounding retained state.
+    return identity, version, _canonical_mapping(ledger, "ledger summary"), _canonical_mapping(boundary, "boundary")
 
 
 @dataclass(frozen=True)
@@ -93,6 +101,23 @@ def _header_controller(header: dict) -> dict:
     for key in ("identity", "version", "ledger_sha256", "boundary_sha256"):
         if not isinstance(controller.get(key), str) or not controller[key]:
             raise ValueError("checkpoint controller binding metadata is incomplete")
+    return controller
+
+
+def _validate_controller_metadata(header: dict) -> dict:
+    if header.get("controller_bound_at_capture") is not True:
+        raise ValueError("checkpoint was not captured with a controller binding")
+    if header.get("controller_restore_required") is not True:
+        raise ValueError("checkpoint does not require controller restore")
+    if header.get("execution_after_capture") is not False:
+        raise ValueError("checkpoint execution state is not restorable")
+    controller = _header_controller(header)
+    ledger = header.get("ledger_summary")
+    boundary = header.get("boundary")
+    if controller["ledger_sha256"] != _canonical_digest(ledger):
+        raise ValueError("checkpoint ledger digest differs")
+    if controller["boundary_sha256"] != _canonical_digest(boundary):
+        raise ValueError("checkpoint boundary digest differs")
     return controller
 
 
@@ -158,6 +183,8 @@ def capture_cpu(cpu, *, controller: object | None = None,
               "execution_after_capture": False,
               "regions": rows}
     header_bytes = json.dumps(header, separators=(",", ":"), sort_keys=True).encode()
+    if len(header_bytes) > MAX_HEADER:
+        raise ValueError("checkpoint header is too large")
     output = io.BytesIO()
     output.write(MAGIC + struct.pack("<I", len(header_bytes)) + header_bytes)
     output.write(struct.pack("<I", len(context)) + context)
@@ -289,6 +316,7 @@ def bind_controller(compressed: bytes, controller: object, *, metadata: dict | N
         if expected and expected != actual:
             raise ValueError("checkpoint compressed digest differs")
     header, _, blocks = _decode(compressed, load_context=False)
+    _validate_controller_metadata(header)
     _verify_regions(header, blocks)
     identity, version, ledger, boundary = _controller_snapshot(controller)
     expected = _header_controller(header)
@@ -329,7 +357,7 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
                 or _canonical_digest(boundary) != binding.boundary_sha256):
             raise ValueError("controller state changed after checkpoint binding")
         header, context, blocks = _decode(compressed, load_context=False)
-        expected = _header_controller(header)
+        expected = _validate_controller_metadata(header)
         actual = {
             "identity": binding.controller_identity,
             "version": binding.controller_version,
@@ -384,13 +412,7 @@ def verify_checkpoint(compressed: bytes, metadata: dict) -> dict:
             or header.get("boundary") != metadata.get("boundary")
             or header.get("controller") != metadata.get("controller")):
         raise ValueError("checkpoint metadata differs")
-    controller = _header_controller(header)
-    if not header.get("controller_restore_required"):
-        raise ValueError("checkpoint does not require controller restore")
-    if controller["ledger_sha256"] != _canonical_digest(header.get("ledger_summary")):
-        raise ValueError("checkpoint ledger digest differs")
-    if controller["boundary_sha256"] != _canonical_digest(header.get("boundary")):
-        raise ValueError("checkpoint boundary digest differs")
+    _validate_controller_metadata(header)
     _verify_regions(header, blocks)
     return {"valid": True, "compressed_sha256": actual, "region_count": len(blocks),
             "controller_required": True, "execution_performed": False}
