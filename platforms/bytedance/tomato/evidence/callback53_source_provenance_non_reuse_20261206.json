@@ -1,0 +1,16 @@
+{
+  "evidence_label": "Source provenance comparison; current return unverified",
+  "current_callback": 53,
+  "current_object_address": "0x7004d1d8",
+  "historical_object_address": "0x7004d1d8",
+  "object_address_matches": true,
+  "current_source_address": "0x126a1038",
+  "historical_source_address": "0x126a1330",
+  "source_address_matches": false,
+  "historical_source_length": 32,
+  "historical_source_sha256": "cee53c558c5851657d5d9852a595081ce73f674ecd1f42cac82a93e0c712ded5",
+  "current_source_bytes_exported": false,
+  "historical_source_reusable": false,
+  "current_callback53_return_verified": false,
+  "reason": "same object address but different source allocation; current source bytes are not exported"
+}
