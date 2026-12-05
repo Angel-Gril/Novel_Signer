@@ -44,6 +44,23 @@ def main() -> None:
         pass
     else:
         raise AssertionError("damaged checkpoint accepted")
+
+    # Exercise the streaming path with output larger than one codec chunk.
+    large = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    large.mem_map(0x200000, 0x300000)
+    pattern = (b"checkpoint-streaming-" * 4096)
+    large.mem_write(0x200000, pattern)
+    large.reg_write(arm.UC_ARM64_REG_X0, 0xCAFE)
+    large.reg_write(arm.UC_ARM64_REG_PC, 0x200000)
+    packed, large_metadata = capture_cpu(large, controller_bound=True,
+                                          ledger_summary={"allocator_events": 7})
+    assert verify_checkpoint(packed, large_metadata)["region_count"] == 1
+    large.mem_write(0x200000, b"damaged-large")
+    large.reg_write(arm.UC_ARM64_REG_X0, 0)
+    restored_large = restore_cpu(large, packed, controller_bound=True)
+    assert large.mem_read(0x200000, len(pattern)) == pattern
+    assert large.reg_read(arm.UC_ARM64_REG_X0) == 0xCAFE
+    assert restored_large["mapped_regions"] == 0
     print("checkpoint_codec_roundtrip=true controller_guard=true")
 
 
