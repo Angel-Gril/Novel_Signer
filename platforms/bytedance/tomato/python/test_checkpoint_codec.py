@@ -26,6 +26,30 @@ class Controller:
         return {"cursor": "0x100", "callback": 7}
 
 
+class StatefulController(Controller):
+    checkpoint_state_schema = "test-state-v1"
+
+    def __init__(self, events, marker):
+        super().__init__(events)
+        self.marker = marker
+        self.imports = 0
+
+    def checkpoint_export_state(self):
+        return {"events": self.events, "marker": self.marker}
+
+    def checkpoint_import_state(self, state):
+        self.imports += 1
+        self.events = state["events"]
+        self.marker = state["marker"]
+
+
+class BoundaryMutatingController(StatefulController):
+    def checkpoint_import_state(self, state):
+        super().checkpoint_import_state(state)
+        if self.imports == 1:
+            self.events += 1
+
+
 class PickleSentinel:
     calls = 0
 
@@ -143,8 +167,9 @@ def main() -> None:
     sentinel_cpu.mem_map(0x400000, 0x1000)
     sentinel_controller = Controller(1)
     sentinel_blob, sentinel_meta = capture_cpu(sentinel_cpu, controller=sentinel_controller)
-    sentinel_header, sentinel_context, sentinel_blocks = checkpoint_codec._decode(
+    sentinel_header, sentinel_context, sentinel_blocks, sentinel_state = checkpoint_codec._decode(
         sentinel_blob, load_context=False)
+    assert sentinel_state is None
     sentinel_context = pickle.dumps((PickleSentinel(), sentinel_context), protocol=5)
     sentinel_header_bytes = json.dumps(sentinel_header, separators=(",", ":"),
                                        sort_keys=True).encode()
@@ -161,6 +186,101 @@ def main() -> None:
     verify_checkpoint(sentinel_blob, sentinel_meta)
     bind_controller(sentinel_blob, sentinel_controller, metadata=sentinel_meta)
     assert PickleSentinel.calls == 0
+
+    # Opt-in state export/import is a separate, versioned JSON section.  The
+    # live controller must explicitly request restoration; binding alone does
+    # not mutate it.
+    state_cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    state_cpu.mem_map(0x500000, 0x2000)
+    state_cpu.mem_write(0x500000, b"stateful-checkpoint")
+    source_controller = StatefulController(3, "captured")
+    state_blob, state_meta = capture_cpu(
+        state_cpu, controller=source_controller, include_controller_state=True)
+    assert state_meta["format"] == 3
+    assert state_meta["controller_state_serialized"] is True
+    assert state_meta["resumable"] is True
+    assert verify_checkpoint(state_blob, state_meta)["controller_state_present"] is True
+    target_controller = StatefulController(3, "stale")
+    target_binding = bind_controller(state_blob, target_controller, metadata=state_meta)
+    assert target_controller.marker == "stale"
+    # A malformed CPU context must be rejected before the controller importer
+    # is called, even when the checkpoint digest is updated consistently.
+    header_size = struct.unpack_from("<I", state_blob, len(checkpoint_codec.MAGIC))[0]
+    context_size_offset = len(checkpoint_codec.MAGIC) + 4 + header_size
+    context_size = struct.unpack_from("<I", state_blob, context_size_offset)[0]
+    context_start = context_size_offset + 4
+    damaged_context = (state_blob[:context_start] + b"x" * context_size
+                       + state_blob[context_start + context_size:])
+    damaged_context_meta = dict(
+        state_meta, compressed_sha256=hashlib.sha256(damaged_context).hexdigest())
+    untouched_context = StatefulController(3, "untouched-context")
+    try:
+        restore_cpu(state_cpu, damaged_context, controller=untouched_context,
+                    metadata=damaged_context_meta, restore_controller_state=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("damaged CPU context accepted")
+    assert untouched_context.imports == 0
+
+    # A partial mapping overlap is also rejected before controller import.
+    partial_cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    partial_cpu.mem_map(0x501000, 0x1000)
+    partial_controller = StatefulController(3, "partial-overlap")
+    partial_binding = bind_controller(state_blob, partial_controller, metadata=state_meta)
+    try:
+        restore_cpu(partial_cpu, state_blob, controller=partial_binding,
+                    metadata=state_meta, restore_controller_state=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("partial-overlap state restore accepted")
+    assert partial_controller.imports == 0 and partial_controller.marker == "partial-overlap"
+
+    try:
+        restore_cpu(state_cpu, state_blob, controller=target_binding, metadata=state_meta)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("state restore without explicit opt-in accepted")
+    restored_state = restore_cpu(
+        state_cpu, state_blob, controller=target_binding, metadata=state_meta,
+        restore_controller_state=True)
+    assert target_controller.events == 3 and target_controller.marker == "captured"
+    assert target_controller.imports == 1
+    assert restored_state["controller_state_restored"] is True
+    assert restored_state["resumable"] is True
+    changed_target = BoundaryMutatingController(3, "stale")
+    changed_binding = bind_controller(state_blob, changed_target, metadata=state_meta)
+    try:
+        restore_cpu(state_cpu, state_blob, controller=changed_binding,
+                    metadata=state_meta, restore_controller_state=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("controller boundary mutation accepted")
+    assert changed_target.imports == 2 and changed_target.events == 3
+    bad_target = StatefulController(3, "stale")
+    bad_target.checkpoint_state_schema = "other-schema"
+    try:
+        bind_controller(state_blob, bad_target, metadata=state_meta)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("mismatched state schema accepted")
+    damaged_state = bytearray(state_blob)
+    damaged_state[-1] ^= 1
+    damaged_state_meta = dict(state_meta,
+                              compressed_sha256=hashlib.sha256(damaged_state).hexdigest())
+    untouched = StatefulController(3, "untouched")
+    try:
+        restore_cpu(state_cpu, bytes(damaged_state), controller=untouched,
+                    metadata=damaged_state_meta, restore_controller_state=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("damaged controller state accepted")
+    assert untouched.imports == 0 and untouched.marker == "untouched"
     print("checkpoint_codec_roundtrip=true controller_guard=true")
 
 

@@ -14,6 +14,7 @@ MAGIC = b"UCP2\0"
 CHUNK = 1 << 20
 MAX_HEADER = 16 << 20
 MAX_CONTEXT = 64 << 20
+MAX_CONTROLLER_STATE = 16 << 20
 MAX_REGIONS = 4096
 MAX_REGION_SIZE = 1 << 32
 MAX_TOTAL_REGION_SIZE = 1 << 34
@@ -29,7 +30,7 @@ def _canonical_digest(value: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _canonical_mapping(value: object, label: str) -> dict:
+def _canonical_mapping(value: object, label: str, *, limit: int = MAX_HEADER) -> dict:
     if not isinstance(value, dict):
         raise ValueError(f"controller {label} must be a dictionary")
     try:
@@ -37,9 +38,20 @@ def _canonical_mapping(value: object, label: str) -> dict:
                              ensure_ascii=True).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise ValueError(f"controller {label} must be JSON serializable") from exc
-    if len(encoded) > MAX_HEADER:
+    if len(encoded) > limit:
         raise ValueError(f"controller {label} is too large")
     return json.loads(encoded)
+
+
+def _canonical_json(value: object, label: str, *, limit: int) -> bytes:
+    try:
+        encoded = json.dumps(value, separators=(",", ":"), sort_keys=True,
+                             ensure_ascii=True).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"controller {label} must be JSON serializable") from exc
+    if len(encoded) > limit:
+        raise ValueError(f"controller {label} is too large")
+    return encoded
 
 
 def _controller_value(controller: object, names: tuple[str, ...], label: str):
@@ -82,6 +94,56 @@ def _controller_snapshot(controller: object) -> tuple[str, str, dict, dict]:
     return identity, version, _canonical_mapping(ledger, "ledger summary"), _canonical_mapping(boundary, "boundary")
 
 
+def _controller_state_interface(controller: object) -> tuple[str, object, object]:
+    schema = _controller_value(controller, ("checkpoint_state_schema",),
+                               "checkpoint_state_schema")
+    exporter = getattr(controller, "checkpoint_export_state", None)
+    importer = getattr(controller, "checkpoint_import_state", None)
+    if not isinstance(schema, str) or not schema:
+        raise ValueError("controller checkpoint_state_schema must be a non-empty string")
+    if not callable(exporter) or not callable(importer):
+        raise ValueError("controller must expose checkpoint state export/import")
+    return schema, exporter, importer
+
+
+def _export_controller_state(controller: object) -> tuple[str, bytes, bytes]:
+    schema, exporter, _ = _controller_state_interface(controller)
+    state = _canonical_mapping(exporter(), "state", limit=MAX_CONTROLLER_STATE)
+    raw = _canonical_json(state, "state", limit=MAX_CONTROLLER_STATE)
+    compressed = zlib.compress(raw, 6)
+    if len(compressed) > MAX_CONTROLLER_STATE:
+        raise ValueError("controller state compressed form is too large")
+    return schema, raw, compressed
+
+
+def _controller_state_present(header: dict) -> bool:
+    return header.get("controller_state_serialized", False) is True
+
+
+def _load_controller_state(header: dict, compressed: bytes | None) -> dict | None:
+    if not _controller_state_present(header):
+        if compressed is not None:
+            raise ValueError("checkpoint contains unexpected controller state")
+        return None
+    if compressed is None:
+        raise ValueError("checkpoint controller state is missing")
+    expected_size = header.get("controller_state_size")
+    expected_compressed_size = header.get("controller_state_compressed_size")
+    if (not isinstance(expected_size, int) or expected_size < 0
+            or expected_size > MAX_CONTROLLER_STATE
+            or not isinstance(expected_compressed_size, int)
+            or expected_compressed_size != len(compressed)):
+        raise ValueError("checkpoint controller state size is invalid")
+    raw = b"".join(_decompressed_chunks(memoryview(compressed), expected_size))
+    if hashlib.sha256(raw).hexdigest() != header.get("controller_state_sha256"):
+        raise ValueError("checkpoint controller state digest differs")
+    try:
+        state = json.loads(raw)
+    except (TypeError, ValueError, UnicodeDecodeError) as exc:
+        raise ValueError("checkpoint controller state is invalid") from exc
+    return _canonical_mapping(state, "state", limit=MAX_CONTROLLER_STATE)
+
+
 @dataclass(frozen=True)
 class ControllerBinding:
     """Opaque result of the preflight controller binding phase."""
@@ -111,14 +173,27 @@ def _validate_controller_metadata(header: dict) -> dict:
         raise ValueError("checkpoint does not require controller restore")
     if header.get("execution_after_capture") is not False:
         raise ValueError("checkpoint execution state is not restorable")
-    # The current format stores only a controller ledger/boundary summary.
-    # Treat any claim that the Python allocator/JNI object graph was serialized
-    # or restored as invalid until an explicit controller state codec exists.
-    if header.get("controller_state_serialized", False) is not False:
-        raise ValueError("checkpoint controller state serialization is unsupported")
+    state_present = header.get("controller_state_serialized", False)
+    if not isinstance(state_present, bool):
+        raise ValueError("checkpoint controller state flag is invalid")
     if header.get("controller_state_restored", False) is not False:
         raise ValueError("checkpoint controller state restore is unsupported")
-    if header.get("resumable", False) is not False:
+    if state_present:
+        if header.get("format") != 3:
+            raise ValueError("controller state requires checkpoint format 3")
+        schema = header.get("controller_state_schema")
+        digest = header.get("controller_state_sha256")
+        size = header.get("controller_state_size")
+        compressed_size = header.get("controller_state_compressed_size")
+        if (not isinstance(schema, str) or not schema
+                or not isinstance(digest, str) or len(digest) != 64
+                or not isinstance(size, int) or not 0 <= size <= MAX_CONTROLLER_STATE
+                or not isinstance(compressed_size, int) or compressed_size < 0
+                or compressed_size > MAX_CONTROLLER_STATE):
+            raise ValueError("checkpoint controller state metadata is invalid")
+        if header.get("resumable") is not True:
+            raise ValueError("checkpoint with controller state must be resumable")
+    elif header.get("resumable", False) is not False:
         raise ValueError("checkpoint is marked resumable without controller state")
     controller = _header_controller(header)
     ledger = header.get("ledger_summary")
@@ -138,7 +213,8 @@ def _row(start: int, end: int, perms: int, size: int, digest: str, compressed_si
 def capture_cpu(cpu, *, controller: object | None = None,
                 ledger_summary: dict | None = None,
                 boundary: dict | None = None,
-                controller_bound: bool | None = None) -> tuple[bytes, dict]:
+                controller_bound: bool | None = None,
+                include_controller_state: bool = False) -> tuple[bytes, dict]:
     """Capture CPU pages plus the controller state required for a later restore.
 
     ``controller_bound`` is retained as a compatibility keyword, but a bool is
@@ -156,6 +232,10 @@ def capture_cpu(cpu, *, controller: object | None = None,
     if boundary is not None and boundary != live_boundary:
         raise ValueError("supplied boundary differs from the bound controller")
     ledger_summary, boundary = live_ledger, live_boundary
+    state_schema = None
+    state_raw = state_compressed = None
+    if include_controller_state:
+        state_schema, state_raw, state_compressed = _export_controller_state(controller)
     context = pickle.dumps(cpu.context_save(), protocol=5)
     if len(context) > MAX_CONTEXT:
         raise ValueError("checkpoint context is too large")
@@ -181,7 +261,8 @@ def capture_cpu(cpu, *, controller: object | None = None,
         compressed = block.getvalue()
         blocks.append(compressed)
         rows.append(_row(start, end, perms, size, digest.hexdigest(), len(compressed)))
-    header = {"format": 2, "ledger_summary": ledger_summary, "boundary": boundary,
+    header = {"format": 3 if state_compressed is not None else 2,
+              "ledger_summary": ledger_summary, "boundary": boundary,
               "controller": {
                   "identity": identity, "version": version,
                   "ledger_sha256": _canonical_digest(ledger_summary),
@@ -189,17 +270,24 @@ def capture_cpu(cpu, *, controller: object | None = None,
               },
               "controller_bound_at_capture": True,
               "controller_restore_required": True,
-              "controller_state_serialized": False,
+              "controller_state_serialized": state_compressed is not None,
               "controller_state_restored": False,
-              "resumable": False,
+              "resumable": state_compressed is not None,
               "execution_after_capture": False,
               "regions": rows}
+    if state_compressed is not None:
+        header.update({"controller_state_schema": state_schema,
+                       "controller_state_sha256": hashlib.sha256(state_raw).hexdigest(),
+                       "controller_state_size": len(state_raw),
+                       "controller_state_compressed_size": len(state_compressed)})
     header_bytes = json.dumps(header, separators=(",", ":"), sort_keys=True).encode()
     if len(header_bytes) > MAX_HEADER:
         raise ValueError("checkpoint header is too large")
     output = io.BytesIO()
     output.write(MAGIC + struct.pack("<I", len(header_bytes)) + header_bytes)
     output.write(struct.pack("<I", len(context)) + context)
+    if state_compressed is not None:
+        output.write(struct.pack("<Q", len(state_compressed)) + state_compressed)
     for block in blocks:
         output.write(struct.pack("<Q", len(block)) + block)
     compressed = output.getvalue()
@@ -208,7 +296,7 @@ def capture_cpu(cpu, *, controller: object | None = None,
     return compressed, metadata
 
 
-def _decode(compressed: bytes, *, load_context: bool = True) -> tuple[dict, object, list[memoryview]]:
+def _decode(compressed: bytes, *, load_context: bool = True) -> tuple[dict, object, list[memoryview], bytes | None]:
     view = memoryview(compressed)
     if bytes(view[:len(MAGIC)]) != MAGIC:
         raise ValueError("unsupported checkpoint format")
@@ -224,7 +312,7 @@ def _decode(compressed: bytes, *, load_context: bool = True) -> tuple[dict, obje
     except (TypeError, ValueError, UnicodeDecodeError) as exc:
         raise ValueError("checkpoint header is invalid") from exc
     pos += header_size
-    if not isinstance(header, dict) or header.get("format") != 2:
+    if not isinstance(header, dict) or header.get("format") not in (2, 3):
         raise ValueError("unsupported checkpoint format")
     rows = header.get("regions")
     if not isinstance(rows, list) or len(rows) > MAX_REGIONS:
@@ -237,6 +325,17 @@ def _decode(compressed: bytes, *, load_context: bool = True) -> tuple[dict, obje
         raise ValueError("checkpoint context size is invalid")
     context = bytes(view[pos:pos + context_size])
     pos += context_size
+    state_blob = None
+    if header.get("controller_state_serialized", False):
+        if header.get("format") != 3 or pos + 8 > len(view):
+            raise ValueError("truncated checkpoint controller state length")
+        state_size = struct.unpack_from("<Q", view, pos)[0]
+        pos += 8
+        if (state_size > MAX_CONTROLLER_STATE or state_size != header.get("controller_state_compressed_size")
+                or state_size > len(view) - pos):
+            raise ValueError("checkpoint controller state size is invalid")
+        state_blob = bytes(view[pos:pos + state_size])
+        pos += state_size
     blocks = []
     total_region_size = 0
     for row in rows:
@@ -263,9 +362,9 @@ def _decode(compressed: bytes, *, load_context: bool = True) -> tuple[dict, obje
     if pos != len(view):
         raise ValueError("checkpoint has trailing bytes")
     if not load_context:
-        return header, context, blocks
+        return header, context, blocks, state_blob
     restored_context = _load_context(context)
-    return header, restored_context, blocks
+    return header, restored_context, blocks, state_blob
 
 
 def _load_context(context: bytes):
@@ -315,6 +414,31 @@ def _verify_regions(header: dict, blocks: list[memoryview]) -> None:
             raise ValueError("checkpoint region digest or size differs")
 
 
+def _preflight_mappings(cpu, rows: list[dict]) -> tuple[list[tuple[int, int, int]], int]:
+    """Validate mapping compatibility without changing the Unicorn instance.
+
+    The restore path may import controller state, which can mutate the live
+    controller.  Perform every mapping overlap/permission check first and
+    simulate newly mapped rows locally so an eventual mapping error cannot
+    leave the controller partially restored.
+    """
+    existing = list(cpu.mem_regions())
+    mapped_regions = 0
+    for row in rows:
+        overlaps = [(start, end, perms) for start, end, perms in existing
+                    if start <= row["end"] and row["start"] <= end]
+        covers = [(start, end, perms) for start, end, perms in overlaps
+                  if start <= row["start"] and row["end"] <= end]
+        if overlaps and not covers:
+            raise ValueError("checkpoint region partially overlaps an existing mapping")
+        if covers and any(perms != row["perms"] for _, _, perms in covers):
+            raise ValueError("checkpoint region permissions differ from existing mapping")
+        if not covers:
+            existing.append((row["start"], row["end"], row["perms"]))
+            mapped_regions += 1
+    return existing, mapped_regions
+
+
 def bind_controller(compressed: bytes, controller: object, *, metadata: dict | None = None) -> ControllerBinding:
     """Perform the controller phase of restore and return a validated binding.
 
@@ -327,28 +451,35 @@ def bind_controller(compressed: bytes, controller: object, *, metadata: dict | N
         expected = metadata.get("compressed_sha256")
         if expected and expected != actual:
             raise ValueError("checkpoint compressed digest differs")
-    header, _, blocks = _decode(compressed, load_context=False)
+    header, _, blocks, state_blob = _decode(compressed, load_context=False)
     _validate_controller_metadata(header)
     _verify_regions(header, blocks)
+    _load_controller_state(header, state_blob)
     identity, version, ledger, boundary = _controller_snapshot(controller)
     expected = _header_controller(header)
     if expected["identity"] != identity:
         raise ValueError("controller identity differs from checkpoint")
     if expected["version"] != version:
         raise ValueError("controller version differs from checkpoint")
-    if expected["ledger_sha256"] != _canonical_digest(ledger):
-        raise ValueError("controller ledger differs from checkpoint")
-    if expected["boundary_sha256"] != _canonical_digest(boundary):
-        raise ValueError("controller boundary differs from checkpoint")
-    if ledger != header.get("ledger_summary") or boundary != header.get("boundary"):
-        raise ValueError("checkpoint controller metadata is internally inconsistent")
+    if _controller_state_present(header):
+        schema, _, _ = _controller_state_interface(controller)
+        if schema != header.get("controller_state_schema"):
+            raise ValueError("controller state schema differs from checkpoint")
+    else:
+        if expected["ledger_sha256"] != _canonical_digest(ledger):
+            raise ValueError("controller ledger differs from checkpoint")
+        if expected["boundary_sha256"] != _canonical_digest(boundary):
+            raise ValueError("controller boundary differs from checkpoint")
+        if ledger != header.get("ledger_summary") or boundary != header.get("boundary"):
+            raise ValueError("checkpoint controller metadata is internally inconsistent")
     return ControllerBinding(controller, hashlib.sha256(compressed).hexdigest(),
                              identity, version, expected["ledger_sha256"],
                              expected["boundary_sha256"])
 
 
 def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBinding | None = None,
-                metadata: dict | None = None, controller_bound: bool | None = None) -> dict:
+                metadata: dict | None = None, controller_bound: bool | None = None,
+                restore_controller_state: bool = False) -> dict:
     """Restore bytes/context after explicit controller binding.
 
     A boolean ``controller_bound=True`` is rejected because it cannot prove
@@ -364,11 +495,9 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
         if binding.checkpoint_sha256 != checkpoint_sha256:
             raise ValueError("controller binding belongs to a different checkpoint")
         identity, version, ledger, boundary = _controller_snapshot(binding.controller)
-        if (identity != binding.controller_identity or version != binding.controller_version
-                or _canonical_digest(ledger) != binding.ledger_sha256
-                or _canonical_digest(boundary) != binding.boundary_sha256):
+        if (identity != binding.controller_identity or version != binding.controller_version):
             raise ValueError("controller state changed after checkpoint binding")
-        header, context, blocks = _decode(compressed, load_context=False)
+        header, context, blocks, state_blob = _decode(compressed, load_context=False)
         expected = _validate_controller_metadata(header)
         actual = {
             "identity": binding.controller_identity,
@@ -376,17 +505,51 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
             "ledger_sha256": binding.ledger_sha256,
             "boundary_sha256": binding.boundary_sha256,
         }
-        if actual != expected:
+        if actual["identity"] != expected["identity"] or actual["version"] != expected["version"]:
             raise ValueError("controller binding does not match checkpoint")
     elif controller is not None:
         binding = bind_controller(compressed, controller, metadata=metadata)
-        header, context, blocks = _decode(compressed, load_context=False)
+        header, context, blocks, state_blob = _decode(compressed, load_context=False)
     else:
         raise ValueError("refusing restore without allocator/JNI controller binding")
     _verify_regions(header, blocks)
+    controller_state = _load_controller_state(header, state_blob)
+    if controller_state is not None and not restore_controller_state:
+        raise ValueError("explicit controller state restore is required")
+    if controller_state is None and restore_controller_state:
+        raise ValueError("checkpoint has no controller state to restore")
+    # Parse the CPU context and validate all target mappings before importing
+    # controller state.  A malformed context or incompatible target mapping
+    # must not leave the live controller mutated by a later importer call.
     context = _load_context(context)
+    _, mapped_regions = _preflight_mappings(cpu, header["regions"])
+    if controller_state is not None:
+        schema, exporter, importer = _controller_state_interface(binding.controller)
+        if schema != header["controller_state_schema"]:
+            raise ValueError("controller state schema differs from checkpoint")
+        previous_state = _canonical_mapping(exporter(), "state", limit=MAX_CONTROLLER_STATE)
+        try:
+            importer(controller_state)
+            identity, version, ledger, boundary = _controller_snapshot(binding.controller)
+            if (identity != binding.controller_identity or version != binding.controller_version
+                    or _canonical_digest(ledger) != binding.ledger_sha256
+                    or _canonical_digest(boundary) != binding.boundary_sha256):
+                raise ValueError("controller state import changed checkpoint boundary")
+        except Exception as exc:
+            try:
+                importer(previous_state)
+            except Exception as rollback_exc:
+                raise ValueError("controller state import failed and rollback failed") from rollback_exc
+            if isinstance(exc, ValueError):
+                raise
+            raise ValueError("controller state import failed") from exc
+    else:
+        identity, version, ledger, boundary = _controller_snapshot(binding.controller)
+        if (identity != binding.controller_identity or version != binding.controller_version
+                or _canonical_digest(ledger) != binding.ledger_sha256
+                or _canonical_digest(boundary) != binding.boundary_sha256):
+            raise ValueError("controller state changed after checkpoint binding")
     existing = list(cpu.mem_regions())
-    mapped_regions = 0
     for row, block in zip(header["regions"], blocks, strict=True):
         overlaps = [(start, end, perms) for start, end, perms in existing
                     if start <= row["end"] and row["start"] <= end]
@@ -408,8 +571,10 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
     cpu.context_restore(context)
     return {"region_count": len(header["regions"]), "mapped_regions": mapped_regions, "restored": True,
             "execution_after_restore": False, "controller_bound": True,
-            "controller_validated": True, "controller_state_restored": False,
-            "resumable": False,
+            "controller_validated": True,
+            "controller_state_present": controller_state is not None,
+            "controller_state_restored": controller_state is not None,
+            "resumable": controller_state is not None,
             "controller_identity": binding.controller_identity,
             "controller_version": binding.controller_version}
 
@@ -419,21 +584,26 @@ def verify_checkpoint(compressed: bytes, metadata: dict) -> dict:
     actual = hashlib.sha256(compressed).hexdigest()
     if metadata.get("compressed_sha256") and actual != metadata["compressed_sha256"]:
         raise ValueError("checkpoint compressed digest differs")
-    header, _, blocks = _decode(compressed, load_context=False)
+    header, _, blocks, state_blob = _decode(compressed, load_context=False)
     if (header.get("format") != metadata.get("format")
             or header.get("regions") != metadata.get("regions")
             or header.get("ledger_summary") != metadata.get("ledger_summary")
             or header.get("boundary") != metadata.get("boundary")
             or header.get("controller") != metadata.get("controller")):
         raise ValueError("checkpoint metadata differs")
-    for key in ("controller_state_serialized", "controller_state_restored", "resumable"):
+    for key in ("controller_state_serialized", "controller_state_restored", "resumable",
+                "controller_state_schema", "controller_state_sha256",
+                "controller_state_size", "controller_state_compressed_size"):
         if key in metadata and header.get(key, False) != metadata[key]:
             raise ValueError("checkpoint controller state metadata differs")
     _validate_controller_metadata(header)
     _verify_regions(header, blocks)
+    _load_controller_state(header, state_blob)
     return {"valid": True, "compressed_sha256": actual, "region_count": len(blocks),
             "controller_required": True, "controller_validated": False,
-            "controller_state_restored": False, "resumable": False,
+            "controller_state_present": _controller_state_present(header),
+            "controller_state_restored": False,
+            "resumable": _controller_state_present(header),
             "execution_performed": False}
 
 
