@@ -1,5 +1,20 @@
 # Checkpoint log
 
+2026-12-06：新增 **Static only** suffix continuation 记录。验证器从真实 ELF
+绑定 `+0x286e10` 后的 selector/bridge 和第五个主镜像 SVC `+0x286ec8`
+（字节 `010000d4`），并静态覆盖 `+0x286f10..+0x287160` 的 16 字节
+sized string、版本读取、时间字段、substring/append、transform、printf、释放、
+canary 返回路径；`+0x287168` 标为下一个 metadata 函数入口。全范围共绑定 214
+个 4 字节 words，其中 `+0x286ecc` 和 `+0x287070` 的 landing word 保留为不可解码原始字节，
+没有伪装成指令；备用 `+0x287074 svc #0` 也只作静态存在记录。静态 verifier
+fresh replay 通过并拒绝 7 项篡改。第五个 SVC 未执行，sized string、版本读取和
+当前 suffix 返回仍未取得 native runtime 证据。现有四-SVC replay 在旧的
+`+0x271dbc` 边界停止；尝试捕获 `+0x286ec8` 前 checkpoint 时工作集约 137 MB
+仍未到达目标，已终止。冻结 post-digest 记录还绑定历史 `context_load`/
+`vm9_request_transform` 源指纹，不能用当前依赖图 fresh replay；该限制不解释为
+native 行为失败。见[静态 continuation 验证器](../platforms/bytedance/tomato/python/verify_vm9_native_171_suffix_continuation_static_20261206.py)
+和[静态 continuation 证据](../platforms/bytedance/tomato/evidence/vm9_native_171_suffix_continuation_static_20261206.json)。
+
 2026-12-06：第 53 条返回继续保持未验证。完整父链回放曾在低性能主机上运行数十分钟至数小时，
 没有进入第 53 条或写出返回报告；本轮停止了无产出的长跑。私有驱动接入已测试的
 `compact_replay_observers`，释放已完成回调的临时 trace/write 缓冲；同时将 checkpoint codec
