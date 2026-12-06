@@ -15,6 +15,15 @@ fresh replay 通过并拒绝 7 项篡改。第五个 SVC 未执行，sized strin
 native 行为失败。见[静态 continuation 验证器](../platforms/bytedance/tomato/python/verify_vm9_native_171_suffix_continuation_static_20261206.py)
 和[静态 continuation 证据](../platforms/bytedance/tomato/evidence/vm9_native_171_suffix_continuation_static_20261206.json)。
 
+2026-12-06：只读复核已有 `gettimeofday` 动态记录通过：冻结 evidence 校验
+拒绝 10 项篡改，记录一次显式 syscall 169、四个继承 main-image SVC 加第五次
+动态 gettimeofday，并在 `+0x288648` 间接 callback 前停止。该记录使用明确的
+synthetic timeval 和 late-JNI provider，不执行 ART/JVM，也不证明当前 suffix
+返回。尝试用当前代码 fresh replay 会重新累积完整祖先链；工作集约 129 MB、
+尚未到达新边界时已停止。旧的 post-digest SVC 边界 verifier 仍因历史
+`context_load` 源指纹不一致而在 replay 前拒绝，因此这些记录只能作为有来源标记
+的历史 bounded evidence，不能替代当前 `+0x286ec8` continuation runtime 证据。
+
 2026-12-06：第 53 条返回继续保持未验证。完整父链回放曾在低性能主机上运行数十分钟至数小时，
 没有进入第 53 条或写出返回报告；本轮停止了无产出的长跑。私有驱动接入已测试的
 `compact_replay_observers`，释放已完成回调的临时 trace/write 缓冲；同时将 checkpoint codec
