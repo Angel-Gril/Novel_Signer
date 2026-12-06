@@ -341,6 +341,7 @@ def _decode(compressed: bytes, *, load_context: bool = True) -> tuple[dict, obje
         state_blob = bytes(view[pos:pos + state_size])
         pos += state_size
     blocks = []
+    intervals = []
     total_region_size = 0
     for row in rows:
         if not isinstance(row, dict):
@@ -355,6 +356,7 @@ def _decode(compressed: bytes, *, load_context: bool = True) -> tuple[dict, obje
                 or size > MAX_REGION_SIZE or total_region_size > MAX_TOTAL_REGION_SIZE
                 or compressed_size < 0):
             raise ValueError("checkpoint region bounds are invalid")
+        intervals.append((start, end))
         if pos + 8 > len(view):
             raise ValueError("truncated checkpoint region length")
         block_size = struct.unpack_from("<Q", view, pos)[0]
@@ -363,6 +365,11 @@ def _decode(compressed: bytes, *, load_context: bool = True) -> tuple[dict, obje
             raise ValueError("checkpoint region size differs")
         blocks.append(view[pos:pos + block_size])
         pos += block_size
+    previous_end = -1
+    for start, end in sorted(intervals):
+        if start <= previous_end:
+            raise ValueError("checkpoint regions overlap")
+        previous_end = end
     if pos != len(view):
         raise ValueError("checkpoint has trailing bytes")
     if not load_context:

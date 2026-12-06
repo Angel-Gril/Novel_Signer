@@ -213,6 +213,26 @@ def main() -> None:
     bind_controller(sentinel_blob, sentinel_controller, metadata=sentinel_meta)
     assert PickleSentinel.calls == 0
 
+    # Region metadata must describe a disjoint address-space snapshot.
+    overlap_header = dict(sentinel_header,
+                          regions=[dict(sentinel_header["regions"][0]),
+                                   dict(sentinel_header["regions"][0])])
+    overlap_header_bytes = json.dumps(overlap_header, separators=(",", ":"),
+                                      sort_keys=True).encode()
+    overlap_blob = (checkpoint_codec.MAGIC
+                    + struct.pack("<I", len(overlap_header_bytes))
+                    + overlap_header_bytes
+                    + struct.pack("<I", len(sentinel_context))
+                    + sentinel_context
+                    + b"".join(struct.pack("<Q", len(block)) + block
+                               for block in sentinel_blocks * 2))
+    try:
+        checkpoint_codec._decode(overlap_blob, load_context=False)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("overlapping checkpoint regions accepted")
+
     # Opt-in state export/import is a separate, versioned JSON section.  The
     # live controller must explicitly request restoration; binding alone does
     # not mutate it.
