@@ -569,6 +569,7 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
                 or _canonical_digest(boundary) != binding.boundary_sha256):
             raise ValueError("controller state changed after checkpoint binding")
     try:
+        newly_mapped = []
         existing = list(cpu.mem_regions())
         for row, block in zip(header["regions"], blocks, strict=True):
             overlaps = [(start, end, perms) for start, end, perms in existing
@@ -582,6 +583,7 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
             if not covers:
                 cpu.mem_map(row["start"], row["size"], row["perms"])
                 existing.append((row["start"], row["end"], row["perms"]))
+                newly_mapped.append(row)
                 mapped_regions += 1
             address = row["start"]
             for chunk in _decompressed_chunks(block, int(row["size"])):
@@ -590,6 +592,11 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
                     address += len(chunk)
         cpu.context_restore(context)
     except Exception as exc:
+        for row in reversed(newly_mapped):
+            try:
+                cpu.mem_unmap(row["start"], row["size"])
+            except Exception:
+                pass
         if rollback_controller is not None:
             try:
                 rollback_controller()

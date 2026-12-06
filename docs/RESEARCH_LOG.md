@@ -10,6 +10,7 @@ JSON、zlib 和 SHA-256，禁止 pickle controller。恢复必须显式传入
 不提供认证或防篡改保证。捕获期间仍要求调用方让 controller 处于静止状态；导出前后
 快照若发生变化会拒绝生成 checkpoint。若 CPU 映射、写页或 context 恢复失败，已导入
 的 controller 状态也会回滚并重新校验绑定。
+恢复失败时新建的 Unicorn 映射也会被清理，避免留下半成品地址空间。
 
 2026-12-07：checkpoint codec 现在把恢复结果分成 controller 校验和 controller
 状态恢复两层。checkpoint 元数据及 `restore_cpu()` 返回值明确标记

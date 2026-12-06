@@ -63,6 +63,12 @@ class FailingWriteCPU:
     def mem_regions(self):
         return self.cpu.mem_regions()
 
+    def mem_map(self, address, size, perms):
+        return self.cpu.mem_map(address, size, perms)
+
+    def mem_unmap(self, address, size):
+        return self.cpu.mem_unmap(address, size)
+
     def mem_write(self, address, data):
         raise RuntimeError("synthetic CPU write failure")
 
@@ -280,7 +286,8 @@ def main() -> None:
     else:
         raise AssertionError("controller boundary mutation accepted")
     assert changed_target.imports == 2 and changed_target.events == 3
-    failing_cpu = FailingWriteCPU(state_cpu)
+    failing_base = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    failing_cpu = FailingWriteCPU(failing_base)
     failing_target = StatefulController(3, "stale-write")
     failing_binding = bind_controller(state_blob, failing_target, metadata=state_meta)
     try:
@@ -291,6 +298,7 @@ def main() -> None:
     else:
         raise AssertionError("CPU write failure accepted")
     assert failing_target.imports == 2 and failing_target.marker == "stale-write"
+    assert list(failing_base.mem_regions()) == []
     export_mutating = ExportMutatingController(3, "captured")
     try:
         capture_cpu(state_cpu, controller=export_mutating,
