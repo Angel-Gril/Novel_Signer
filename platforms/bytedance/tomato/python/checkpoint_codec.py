@@ -527,11 +527,26 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
     # must not leave the live controller mutated by a later importer call.
     context = _load_context(context)
     _, mapped_regions = _preflight_mappings(cpu, header["regions"])
+    rollback_controller = None
     if controller_state is not None:
         schema, exporter, importer = _controller_state_interface(binding.controller)
         if schema != header["controller_state_schema"]:
             raise ValueError("controller state schema differs from checkpoint")
         previous_state = _canonical_mapping(exporter(), "state", limit=MAX_CONTROLLER_STATE)
+
+        def rollback_controller() -> None:
+            try:
+                importer(previous_state)
+                rollback_identity, rollback_version, rollback_ledger, rollback_boundary = _controller_snapshot(
+                    binding.controller)
+            except Exception as exc:
+                raise ValueError("controller state rollback failed") from exc
+            if (rollback_identity != binding.controller_identity
+                    or rollback_version != binding.controller_version
+                    or _canonical_digest(rollback_ledger) != binding.ledger_sha256
+                    or _canonical_digest(rollback_boundary) != binding.boundary_sha256):
+                raise ValueError("controller state rollback did not restore binding")
+
         try:
             importer(controller_state)
             identity, version, ledger, boundary = _controller_snapshot(binding.controller)
@@ -541,7 +556,7 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
                 raise ValueError("controller state import changed checkpoint boundary")
         except Exception as exc:
             try:
-                importer(previous_state)
+                rollback_controller()
             except Exception as rollback_exc:
                 raise ValueError("controller state import failed and rollback failed") from rollback_exc
             if isinstance(exc, ValueError):
@@ -553,26 +568,34 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
                 or _canonical_digest(ledger) != binding.ledger_sha256
                 or _canonical_digest(boundary) != binding.boundary_sha256):
             raise ValueError("controller state changed after checkpoint binding")
-    existing = list(cpu.mem_regions())
-    for row, block in zip(header["regions"], blocks, strict=True):
-        overlaps = [(start, end, perms) for start, end, perms in existing
-                    if start <= row["end"] and row["start"] <= end]
-        covers = [(start, end, perms) for start, end, perms in overlaps
-                  if start <= row["start"] and row["end"] <= end]
-        if overlaps and not covers:
-            raise ValueError("checkpoint region partially overlaps an existing mapping")
-        if covers and any(perms != row["perms"] for _, _, perms in covers):
-            raise ValueError("checkpoint region permissions differ from existing mapping")
-        if not covers:
-            cpu.mem_map(row["start"], row["size"], row["perms"])
-            existing.append((row["start"], row["end"], row["perms"]))
-            mapped_regions += 1
-        address = row["start"]
-        for chunk in _decompressed_chunks(block, int(row["size"])):
-            if chunk:
-                cpu.mem_write(address, chunk)
-                address += len(chunk)
-    cpu.context_restore(context)
+    try:
+        existing = list(cpu.mem_regions())
+        for row, block in zip(header["regions"], blocks, strict=True):
+            overlaps = [(start, end, perms) for start, end, perms in existing
+                        if start <= row["end"] and row["start"] <= end]
+            covers = [(start, end, perms) for start, end, perms in overlaps
+                      if start <= row["start"] and row["end"] <= end]
+            if overlaps and not covers:
+                raise ValueError("checkpoint region partially overlaps an existing mapping")
+            if covers and any(perms != row["perms"] for _, _, perms in covers):
+                raise ValueError("checkpoint region permissions differ from existing mapping")
+            if not covers:
+                cpu.mem_map(row["start"], row["size"], row["perms"])
+                existing.append((row["start"], row["end"], row["perms"]))
+                mapped_regions += 1
+            address = row["start"]
+            for chunk in _decompressed_chunks(block, int(row["size"])):
+                if chunk:
+                    cpu.mem_write(address, chunk)
+                    address += len(chunk)
+        cpu.context_restore(context)
+    except Exception as exc:
+        if rollback_controller is not None:
+            try:
+                rollback_controller()
+            except Exception as rollback_exc:
+                raise ValueError("CPU restore failed and controller rollback failed") from rollback_exc
+        raise
     return {"region_count": len(header["regions"]), "mapped_regions": mapped_regions, "restored": True,
             "execution_after_restore": False, "controller_bound": True,
             "controller_validated": True,

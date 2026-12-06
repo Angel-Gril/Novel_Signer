@@ -56,6 +56,20 @@ class ExportMutatingController(StatefulController):
         return super().checkpoint_export_state()
 
 
+class FailingWriteCPU:
+    def __init__(self, cpu):
+        self.cpu = cpu
+
+    def mem_regions(self):
+        return self.cpu.mem_regions()
+
+    def mem_write(self, address, data):
+        raise RuntimeError("synthetic CPU write failure")
+
+    def context_restore(self, context):
+        return self.cpu.context_restore(context)
+
+
 class PickleSentinel:
     calls = 0
 
@@ -266,6 +280,17 @@ def main() -> None:
     else:
         raise AssertionError("controller boundary mutation accepted")
     assert changed_target.imports == 2 and changed_target.events == 3
+    failing_cpu = FailingWriteCPU(state_cpu)
+    failing_target = StatefulController(3, "stale-write")
+    failing_binding = bind_controller(state_blob, failing_target, metadata=state_meta)
+    try:
+        restore_cpu(failing_cpu, state_blob, controller=failing_binding,
+                    metadata=state_meta, restore_controller_state=True)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("CPU write failure accepted")
+    assert failing_target.imports == 2 and failing_target.marker == "stale-write"
     export_mutating = ExportMutatingController(3, "captured")
     try:
         capture_cpu(state_cpu, controller=export_mutating,
