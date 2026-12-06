@@ -1,5 +1,12 @@
 # Checkpoint log
 
+2026-12-07：checkpoint codec 现在把恢复结果分成 controller 校验和 controller
+状态恢复两层。checkpoint 元数据及 `restore_cpu()` 返回值明确标记
+`controller_state_restored=false`、`resumable=false`；`bind_controller()` 仍只校验
+同版本 controller 的 ledger/boundary 摘要，不序列化 allocator/JNI Python 对象图。
+这避免把 CPU/映射恢复误读为可跨进程独立续跑；在实现受限、版本化的 controller
+导出/导入协议前，恢复工具继续拒绝无绑定或状态不一致的 controller。
+
 2026-12-06：**Private controlled restore**：在匹配 `tomato-native-reader-20261206`
 与 `callback53-context-v1` 的 replay controller 环境中，真实 callback-53
 checkpoint 完成两阶段绑定、CPU/映射恢复并执行 wrapper/target。恢复前后

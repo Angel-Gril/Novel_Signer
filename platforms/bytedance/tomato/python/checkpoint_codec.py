@@ -111,6 +111,15 @@ def _validate_controller_metadata(header: dict) -> dict:
         raise ValueError("checkpoint does not require controller restore")
     if header.get("execution_after_capture") is not False:
         raise ValueError("checkpoint execution state is not restorable")
+    # The current format stores only a controller ledger/boundary summary.
+    # Treat any claim that the Python allocator/JNI object graph was serialized
+    # or restored as invalid until an explicit controller state codec exists.
+    if header.get("controller_state_serialized", False) is not False:
+        raise ValueError("checkpoint controller state serialization is unsupported")
+    if header.get("controller_state_restored", False) is not False:
+        raise ValueError("checkpoint controller state restore is unsupported")
+    if header.get("resumable", False) is not False:
+        raise ValueError("checkpoint is marked resumable without controller state")
     controller = _header_controller(header)
     ledger = header.get("ledger_summary")
     boundary = header.get("boundary")
@@ -180,6 +189,9 @@ def capture_cpu(cpu, *, controller: object | None = None,
               },
               "controller_bound_at_capture": True,
               "controller_restore_required": True,
+              "controller_state_serialized": False,
+              "controller_state_restored": False,
+              "resumable": False,
               "execution_after_capture": False,
               "regions": rows}
     header_bytes = json.dumps(header, separators=(",", ":"), sort_keys=True).encode()
@@ -396,6 +408,8 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
     cpu.context_restore(context)
     return {"region_count": len(header["regions"]), "mapped_regions": mapped_regions, "restored": True,
             "execution_after_restore": False, "controller_bound": True,
+            "controller_validated": True, "controller_state_restored": False,
+            "resumable": False,
             "controller_identity": binding.controller_identity,
             "controller_version": binding.controller_version}
 
@@ -412,10 +426,15 @@ def verify_checkpoint(compressed: bytes, metadata: dict) -> dict:
             or header.get("boundary") != metadata.get("boundary")
             or header.get("controller") != metadata.get("controller")):
         raise ValueError("checkpoint metadata differs")
+    for key in ("controller_state_serialized", "controller_state_restored", "resumable"):
+        if key in metadata and header.get(key, False) != metadata[key]:
+            raise ValueError("checkpoint controller state metadata differs")
     _validate_controller_metadata(header)
     _verify_regions(header, blocks)
     return {"valid": True, "compressed_sha256": actual, "region_count": len(blocks),
-            "controller_required": True, "execution_performed": False}
+            "controller_required": True, "controller_validated": False,
+            "controller_state_restored": False, "resumable": False,
+            "execution_performed": False}
 
 
 def write_checkpoint(path: Path, compressed: bytes, metadata: dict) -> None:

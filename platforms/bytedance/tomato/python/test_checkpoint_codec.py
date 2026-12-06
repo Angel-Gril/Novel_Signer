@@ -47,13 +47,24 @@ def main() -> None:
     controller = Controller(0)
     compressed, metadata = capture_cpu(cpu, controller=controller,
                                        ledger_summary={"allocator_events": 0})
-    assert verify_checkpoint(compressed, metadata)["valid"]
+    verified = verify_checkpoint(compressed, metadata)
+    assert verified["valid"]
+    assert verified["controller_validated"] is False
+    assert verified["controller_state_restored"] is False
+    assert verified["resumable"] is False
+    assert metadata["controller_state_serialized"] is False
+    assert metadata["controller_state_restored"] is False
+    assert metadata["resumable"] is False
     cpu.mem_write(0x100000, b"damaged")
     cpu.reg_write(arm.UC_ARM64_REG_X0, 0)
     restored = restore_cpu(cpu, compressed, controller=controller, metadata=metadata)
     assert cpu.mem_read(0x100000, len(b"checkpoint-test")) == b"checkpoint-test"
     assert cpu.reg_read(arm.UC_ARM64_REG_X0) == 0x1234
     assert restored["restored"] and restored["mapped_regions"] == 0 and metadata["region_count"] == 1
+    assert restored["controller_bound"] is True
+    assert restored["controller_validated"] is True
+    assert restored["controller_state_restored"] is False
+    assert restored["resumable"] is False
     try:
         restore_cpu(cpu, compressed, controller_bound=False)
     except ValueError:
