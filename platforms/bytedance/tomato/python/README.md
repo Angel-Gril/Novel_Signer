@@ -1695,6 +1695,20 @@ Cronet six headers, online acceptance or complete standalone signer is
 claimed. Use `--elf`, `--libc`, `--capture` or `--replay`; see the
 [dynamic gettimeofday evidence](../evidence/vm9_native_171_gettimeofday_dynamic_20261121.json).
 
+`verify_vm9_native_171_suffix_continuation_static_20261206.py` adds a **Static
+only** continuation record after the digest stop. It binds 214 four-byte words
+from the supplied ELF across the selector/bridge, target SVC `+0x286ec8`, the
+sized-string/version/transform/cleanup path through `+0x287160`, and the next
+metadata entry at `+0x287168`. Two landing words (`+0x286ecc` and `+0x287070`)
+remain raw undecoded bytes; the alternate `+0x287074 svc #0` is recorded as
+static presence only. The target SVC and alternate SVC are not executed, and
+native sized-string/runtime version reads, current suffix return, ordinary
+Cronet six headers, and complete signing remain unverified. The inherited
+post-digest runtime record is source-bound to an older context/owner graph and
+is not replayed by this verifier. A fresh ELF replay rejects seven damaged
+variants. See the [static suffix continuation evidence](../evidence/vm9_native_171_suffix_continuation_static_20261206.json)
+and [verifier](verify_vm9_native_171_suffix_continuation_static_20261206.py).
+
 `verify_vm9_native_171_suffix_digest_20261120.py` verifies current original
 scratch/header reads, constant string construction, mode-zero raw MD5,
 reference assignment and temporary release. Native digest bytes obey the MD5
