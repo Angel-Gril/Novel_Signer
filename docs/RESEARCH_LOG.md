@@ -1,5 +1,17 @@
 # Checkpoint log
 
+2026-12-06：**Private controlled restore**：在匹配 `tomato-native-reader-20261206`
+与 `callback53-context-v1` 的 replay controller 环境中，真实 callback-53
+checkpoint 完成两阶段绑定、CPU/映射恢复并执行 wrapper/target。恢复前后
+`callback53.json` SHA-256 均为
+`a67ddf72e8a18b52daf92430d9394f3c5c70e0d64da1eb2af43a045a699ec521`；wrapper
+与 target 各进入一次，返回 PC 为 `0x16aa4c`，`x0=325940176`，观察 156 条
+指令、28 次原生写入。checkpoint 包含 11 个映射、987 个 allocator events 和
+320 个 live allocations。该结果证明的是绑定 ledger/boundary 摘要的受控恢复
+与 callback-53 执行；allocator/JNI Python 对象图没有序列化，不能推出无父链
+replay 独立续跑、完整父级投影、当前 suffix 返回或完整 signer。公开 suffix
+verifier 的 `current_native_suffix_return_verified` 等结论保持不变。
+
 2026-12-06：新增 **Static only** suffix continuation 记录。验证器从真实 ELF
 绑定 `+0x286e10` 后的 selector/bridge 和第五个主镜像 SVC `+0x286ec8`
 （字节 `010000d4`），并静态覆盖 `+0x286f10..+0x287160` 的 16 字节
