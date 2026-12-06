@@ -50,6 +50,12 @@ class BoundaryMutatingController(StatefulController):
             self.events += 1
 
 
+class ExportMutatingController(StatefulController):
+    def checkpoint_export_state(self):
+        self.events += 1
+        return super().checkpoint_export_state()
+
+
 class PickleSentinel:
     calls = 0
 
@@ -260,6 +266,14 @@ def main() -> None:
     else:
         raise AssertionError("controller boundary mutation accepted")
     assert changed_target.imports == 2 and changed_target.events == 3
+    export_mutating = ExportMutatingController(3, "captured")
+    try:
+        capture_cpu(state_cpu, controller=export_mutating,
+                    include_controller_state=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("controller mutation during state export accepted")
     bad_target = StatefulController(3, "stale")
     bad_target.checkpoint_state_schema = "other-schema"
     try:

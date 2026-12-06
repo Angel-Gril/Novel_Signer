@@ -236,6 +236,10 @@ def capture_cpu(cpu, *, controller: object | None = None,
     state_raw = state_compressed = None
     if include_controller_state:
         state_schema, state_raw, state_compressed = _export_controller_state(controller)
+        post_identity, post_version, post_ledger, post_boundary = _controller_snapshot(controller)
+        if (post_identity != identity or post_version != version
+                or post_ledger != live_ledger or post_boundary != live_boundary):
+            raise ValueError("controller changed during state export")
     context = pickle.dumps(cpu.context_save(), protocol=5)
     if len(context) > MAX_CONTEXT:
         raise ValueError("checkpoint context is too large")

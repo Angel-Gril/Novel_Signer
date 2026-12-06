@@ -7,7 +7,8 @@ JSON、zlib 和 SHA-256，禁止 pickle controller。恢复必须显式传入
 `restore_controller_state=true`，导入后重新核对 identity/version、ledger 和 boundary，
 若导入后的边界不匹配则回滚到导入前状态，再恢复 CPU/映射。默认 UCP2 及未实现接口的 controller 仍保持
 `controller_state_restored=false`、`resumable=false`；摘要和 digest 只提供一致性校验，
-不提供认证或防篡改保证。
+不提供认证或防篡改保证。捕获期间仍要求调用方让 controller 处于静止状态；导出前后
+快照若发生变化会拒绝生成 checkpoint。
 
 2026-12-07：checkpoint codec 现在把恢复结果分成 controller 校验和 controller
 状态恢复两层。checkpoint 元数据及 `restore_cpu()` 返回值明确标记
