@@ -15,6 +15,7 @@ CHUNK = 1 << 20
 MAX_HEADER = 16 << 20
 MAX_CONTEXT = 64 << 20
 MAX_CONTROLLER_STATE = 16 << 20
+MAX_ROLLBACK_BYTES = 64 << 20
 MAX_REGIONS = 4096
 MAX_REGION_SIZE = 1 << 32
 MAX_TOTAL_REGION_SIZE = 1 << 34
@@ -265,6 +266,10 @@ def capture_cpu(cpu, *, controller: object | None = None,
         compressed = block.getvalue()
         blocks.append(compressed)
         rows.append(_row(start, end, perms, size, digest.hexdigest(), len(compressed)))
+    final_identity, final_version, final_ledger, final_boundary = _controller_snapshot(controller)
+    if (final_identity != identity or final_version != version
+            or final_ledger != live_ledger or final_boundary != live_boundary):
+        raise ValueError("controller changed during CPU capture")
     header = {"format": 3 if state_compressed is not None else 2,
               "ledger_summary": ledger_summary, "boundary": boundary,
               "controller": {
@@ -450,6 +455,54 @@ def _preflight_mappings(cpu, rows: list[dict]) -> tuple[list[tuple[int, int, int
     return existing, mapped_regions
 
 
+def _capture_rollback_plan(cpu, rows: list[dict]) -> tuple[object, list[tuple[int, bytes]], int]:
+    """Capture bounded state needed to make an in-place restore reversible.
+
+    Checkpoint rows that are fully covered by an existing Unicorn mapping will
+    overwrite live bytes.  Keep those bytes, and the pre-restore CPU context,
+    before importing controller state or writing any checkpoint data.  The
+    bound prevents a restore from allocating an unbounded second address-space
+    snapshot; callers must use a fresh mapping for larger in-place restores.
+    """
+    context = cpu.context_save()
+    existing = list(cpu.mem_regions())
+    snapshots: list[tuple[int, bytes]] = []
+    total = 0
+    for row in rows:
+        overlaps = [(start, end, perms) for start, end, perms in existing
+                    if start <= row["end"] and row["start"] <= end]
+        covers = [(start, end, perms) for start, end, perms in overlaps
+                  if start <= row["start"] and row["end"] <= end]
+        if not covers:
+            continue
+        size = int(row["size"])
+        total += size
+        if total > MAX_ROLLBACK_BYTES:
+            raise ValueError("existing checkpoint mappings exceed rollback limit")
+        data = bytearray()
+        offset = 0
+        while offset < size:
+            width = min(CHUNK, size - offset)
+            data.extend(bytes(cpu.mem_read(row["start"] + offset, width)))
+            offset += width
+        snapshots.append((row["start"], bytes(data)))
+    return context, snapshots, total
+
+
+def _rollback_cpu(cpu, context: object, snapshots: list[tuple[int, bytes]]) -> None:
+    """Restore pre-restore bytes and CPU context after a failed transaction."""
+    try:
+        for address, data in snapshots:
+            offset = 0
+            while offset < len(data):
+                width = min(CHUNK, len(data) - offset)
+                cpu.mem_write(address + offset, data[offset:offset + width])
+                offset += width
+        cpu.context_restore(context)
+    except Exception as exc:
+        raise ValueError("CPU restore rollback failed") from exc
+
+
 def bind_controller(compressed: bytes, controller: object, *, metadata: dict | None = None) -> ControllerBinding:
     """Perform the controller phase of restore and return a validated binding.
 
@@ -534,12 +587,26 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
     # must not leave the live controller mutated by a later importer call.
     context = _load_context(context)
     _, mapped_regions = _preflight_mappings(cpu, header["regions"])
+    rollback_context, rollback_snapshots, _ = _capture_rollback_plan(cpu, header["regions"])
+
+    def assert_binding_current() -> None:
+        identity, version, ledger, boundary = _controller_snapshot(binding.controller)
+        if (identity != binding.controller_identity
+                or version != binding.controller_version
+                or _canonical_digest(ledger) != binding.ledger_sha256
+                or _canonical_digest(boundary) != binding.boundary_sha256):
+            raise ValueError("controller state changed after checkpoint binding")
+
+    # Reading the rollback snapshot is part of the restore transaction.  A
+    # controller mutation during that read must be rejected before import.
+    assert_binding_current()
     rollback_controller = None
     if controller_state is not None:
         schema, exporter, importer = _controller_state_interface(binding.controller)
         if schema != header["controller_state_schema"]:
             raise ValueError("controller state schema differs from checkpoint")
         previous_state = _canonical_mapping(exporter(), "state", limit=MAX_CONTROLLER_STATE)
+        assert_binding_current()
 
         def rollback_controller() -> None:
             try:
@@ -598,12 +665,27 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
                     cpu.mem_write(address, chunk)
                     address += len(chunk)
         cpu.context_restore(context)
+        # Treat controller stability through the final CPU write/context step
+        # as part of the same transaction before exposing success.
+        assert_binding_current()
     except Exception as exc:
+        rollback_error = None
+        try:
+            _rollback_cpu(cpu, rollback_context, rollback_snapshots)
+        except Exception as rollback_exc:
+            rollback_error = rollback_exc
         for row in reversed(newly_mapped):
             try:
                 cpu.mem_unmap(row["start"], row["size"])
             except Exception:
                 pass
+        if rollback_error is not None:
+            if rollback_controller is not None:
+                try:
+                    rollback_controller()
+                except Exception as rollback_controller_exc:
+                    raise ValueError("CPU and controller rollback failed") from rollback_controller_exc
+            raise rollback_error from exc
         if rollback_controller is not None:
             try:
                 rollback_controller()

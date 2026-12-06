@@ -63,6 +63,12 @@ class FailingWriteCPU:
     def mem_regions(self):
         return self.cpu.mem_regions()
 
+    def mem_read(self, address, size):
+        return self.cpu.mem_read(address, size)
+
+    def context_save(self):
+        return self.cpu.context_save()
+
     def mem_map(self, address, size, perms):
         return self.cpu.mem_map(address, size, perms)
 
@@ -74,6 +80,39 @@ class FailingWriteCPU:
 
     def context_restore(self, context):
         return self.cpu.context_restore(context)
+
+
+class FailingExistingWriteCPU(FailingWriteCPU):
+    def __init__(self, cpu, fail_on_call):
+        super().__init__(cpu)
+        self.fail_on_call = fail_on_call
+        self.write_calls = 0
+
+    def mem_write(self, address, data):
+        self.write_calls += 1
+        if self.write_calls == self.fail_on_call:
+            raise RuntimeError("synthetic mid-restore CPU write failure")
+        return self.cpu.mem_write(address, data)
+
+
+class MutatingReadCPU:
+    def __init__(self, cpu, controller):
+        self.cpu = cpu
+        self.controller = controller
+        self.mutated = False
+
+    def context_save(self):
+        return self.cpu.context_save()
+
+    def mem_regions(self):
+        return self.cpu.mem_regions()
+
+    def mem_read(self, address, size):
+        data = self.cpu.mem_read(address, size)
+        if not self.mutated:
+            self.controller.events += 1
+            self.mutated = True
+        return data
 
 
 class PickleSentinel:
@@ -213,6 +252,18 @@ def main() -> None:
     bind_controller(sentinel_blob, sentinel_controller, metadata=sentinel_meta)
     assert PickleSentinel.calls == 0
 
+    mutating_cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    mutating_cpu.mem_map(0x450000, 0x1000)
+    mutating_cpu.mem_write(0x450000, b"capture-mutation")
+    mutating_controller = StatefulController(3, "capture")
+    try:
+        capture_cpu(MutatingReadCPU(mutating_cpu, mutating_controller),
+                    controller=mutating_controller, include_controller_state=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("controller mutation during CPU capture accepted")
+
     # Region metadata must describe a disjoint address-space snapshot.
     overlap_header = dict(sentinel_header,
                           regions=[dict(sentinel_header["regions"][0]),
@@ -319,6 +370,38 @@ def main() -> None:
         raise AssertionError("CPU write failure accepted")
     assert failing_target.imports == 2 and failing_target.marker == "stale-write"
     assert list(failing_base.mem_regions()) == []
+
+    # Existing mappings must be transactional too: a failure on the second
+    # restore chunk rolls back bytes, CPU context, and imported controller
+    # state.  The wrapper fails once, then permits the rollback writes.
+    existing_source = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    existing_source.mem_map(0x600000, 0x200000)
+    existing_pattern = (b"existing-mapping-checkpoint-" * 4096)
+    existing_source.mem_write(0x600000, existing_pattern)
+    existing_source.reg_write(arm.UC_ARM64_REG_X0, 0xBEEF)
+    existing_source.reg_write(arm.UC_ARM64_REG_PC, 0x600000)
+    existing_controller = StatefulController(9, "existing-captured")
+    existing_blob, existing_meta = capture_cpu(
+        existing_source, controller=existing_controller, include_controller_state=True)
+    existing_base = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    existing_base.mem_map(0x600000, 0x200000)
+    stale_pattern = b"stale-existing-bytes"
+    existing_base.mem_write(0x600000, stale_pattern)
+    existing_base.reg_write(arm.UC_ARM64_REG_X0, 0x1111)
+    existing_base.reg_write(arm.UC_ARM64_REG_PC, 0x600000)
+    existing_target = StatefulController(9, "existing-stale")
+    existing_binding = bind_controller(existing_blob, existing_target, metadata=existing_meta)
+    failing_existing = FailingExistingWriteCPU(existing_base, fail_on_call=2)
+    try:
+        restore_cpu(failing_existing, existing_blob, controller=existing_binding,
+                    metadata=existing_meta, restore_controller_state=True)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("existing-mapping write failure accepted")
+    assert existing_base.mem_read(0x600000, len(stale_pattern)) == stale_pattern
+    assert existing_base.reg_read(arm.UC_ARM64_REG_X0) == 0x1111
+    assert existing_target.imports == 2 and existing_target.marker == "existing-stale"
     export_mutating = ExportMutatingController(3, "captured")
     try:
         capture_cpu(state_cpu, controller=export_mutating,

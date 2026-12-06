@@ -12,6 +12,10 @@ JSON、zlib 和 SHA-256，禁止 pickle controller。恢复必须显式传入
 的 controller 状态也会回滚并重新校验绑定。
 恢复失败时新建的 Unicorn 映射也会被清理，避免留下半成品地址空间。
 checkpoint 自身的区域表也必须是互不交叠的地址区间；重复或交叠区域会在解码阶段拒绝。
+controller 在整个 CPU context/映射读取期间发生变化也会使捕获失败。
+恢复覆盖已有 Unicorn 映射时，会在导入 controller 前保存受 `MAX_ROLLBACK_BYTES`
+限制的原始字节和 CPU context；写入或 context 恢复失败会回写这些字节、恢复
+context、清理新映射并回滚 controller，超过上限则在导入前拒绝恢复。
 
 2026-12-07：checkpoint codec 现在把恢复结果分成 controller 校验和 controller
 状态恢复两层。checkpoint 元数据及 `restore_cpu()` 返回值明确标记
