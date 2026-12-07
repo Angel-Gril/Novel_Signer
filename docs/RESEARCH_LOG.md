@@ -1,5 +1,12 @@
 # Checkpoint log
 
+2026-12-08：**Sample verified**：在匹配 Metasec/Bionic 版本上重跑了现有动态后续链。
+gettimeofday syscall 169 已执行并返回，随机 getter `+0x26cc8c` 通过原始 wrapper 返回，
+随后 VM 间接 callback 解析到 `+0x32a444`；共享 reader 返回后，连续 8 个 reader callback
+均已返回（8566 个指令点，新增 malloc=2），再继续 16 个 scope callbacks 均已返回
+（18689 个指令点，7 对新 scope 完成，malloc/free/gc/flush 增量为 0）。这些运行复核了
+已有证据链并未取得新的 suffix return；当前 native suffix return、完整 signer 和线上接受仍未验证。
+
 2026-12-08：**Sample verified**：使用匹配的 Metasec/Bionic（哈希分别为
 `712384bd0e310fded0ae9b6441c2a264dd356dfaf1ef42d2ebc3c790fdd9269c` 和
 `d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db`）运行当前
