@@ -21,6 +21,7 @@
     "mapping_note": "The replay environment already contained the 11 checkpoint regions."
   },
   "callback53": {
+    "callback53_return_verified": true,
     "wrapper_offset": "0x2885d0",
     "target_offset": "0x248344",
     "wrapper_entries": 1,
@@ -34,7 +35,7 @@
     "report_sha256": "a67ddf72e8a18b52daf92430d9394f3c5c70e0d64da1ebaf43a045a699ec521"
   },
   "parent_projection_verified": false,
-  "current_suffix_native_return_verified": false,
+  "current_native_suffix_return_verified": false,
   "online_acceptance_verified": false,
   "limitation": "The run used a matching live replay controller bound to the checkpoint ledger and boundary; allocator/JNI Python state was not serialized, so this is not an independent cross-process resume or complete parent-chain projection."
 }
