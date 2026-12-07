@@ -7,6 +7,11 @@ gettimeofday syscall 169 已执行并返回，随机 getter `+0x26cc8c` 通过�
 （18689 个指令点，7 对新 scope 完成，malloc/free/gc/flush 增量为 0）。这些运行复核了
 已有证据链并未取得新的 suffix return；当前 native suffix return、完整 signer 和线上接受仍未验证。
 
+同一运行继续完成 post-scope configuration continuation：32 个 callback 返回，45352 个指令点，
+allocator 增量为 malloc=12、free=7、gc/flush=0，5 个 inherited memcpy 范围逐字节匹配，
+destructor registration 增量为 1，Java dispatch 仍为显式 synthetic NULL-result provider。
+该终点仍停在 VM resume 前，当前 native suffix return、完整 signer 和线上接受没有验证。
+
 2026-12-08：**Sample verified**：使用匹配的 Metasec/Bionic（哈希分别为
 `712384bd0e310fded0ae9b6441c2a264dd356dfaf1ef42d2ebc3c790fdd9269c` 和
 `d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db`）运行当前
