@@ -24,6 +24,12 @@ destructor registration 增量为 1，Java dispatch 仍为显式 synthetic NULL-
 identifier seed boundary、fopen failure 和 formatter return 均通过 native controls 与 rollback
 校验。所有这些运行仍在各自 VM resume 前停止，current native suffix return 仍未验证。
 
+identifier publication 后的 VM boundary 已执行；allocation、heap-string constructor、diagnostic
+scope entry、small allocation、scope leave、formatter、clone/append、MD5 reference、CRC、
+counter/free、MD5 delete 和 scope leave 均通过当前 ELF/Bionic verifier。随后 TLS、environment
+helper、atomic/sixth/seventh/eighth numeric fields 与 CRC constructor 也完成复核。所有新增段均
+保留显式 provider 和 rollback 约束，仍未取得完整 native suffix return 或 signer 结果。
+
 2026-12-08：**Sample verified**：使用匹配的 Metasec/Bionic（哈希分别为
 `712384bd0e310fded0ae9b6441c2a264dd356dfaf1ef42d2ebc3c790fdd9269c` 和
 `d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db`）运行当前
