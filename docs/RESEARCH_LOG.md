@@ -1,5 +1,21 @@
 # Checkpoint log
 
+2026-12-08：**Sample verified**：使用匹配的 Metasec/Bionic（哈希分别为
+`712384bd0e310fded0ae9b6441c2a264dd356dfaf1ef42d2ebc3c790fdd9269c` 和
+`d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db`）运行当前
+suffix 捕获驱动，在第一个未允许的主镜像 SVC `+0x271dbc` 前生成了真实
+UCP2 CPU/映射 checkpoint。边界为 syscall 169（`gettimeofday`），尚未进入
+SVC handler；观察器仍记录原 suffix digest 停止点 `+0x286e10`，allocator ledger
+有 723 个事件。checkpoint 有 11 个映射，压缩大小 1,771,207 字节，压缩哈希为
+`e0dcbe8399617bdb06a313cb71584e2b8030fd2a759333735cdabdbb3d91ebac`。公开摘要见
+[`vm9_native_171_pre_first_unpermitted_svc_checkpoint_20261208.json`](../platforms/bytedance/tomato/evidence/vm9_native_171_pre_first_unpermitted_svc_checkpoint_20261208.json)。
+
+该产物把当前阻塞从“只能重跑祖先链直到计数断言”推进为“有来源、可校验的第一个
+未接通 provider 边界”。它仍是 controller-bound checkpoint：allocator/JNI Python
+状态未序列化，`resumable=false`，不能宣称跨进程独立续跑；第五个主镜像 SVC、目标
+`+0x286ec8`、suffix native return 和完整 signer 仍未验证。私有二进制 checkpoint
+不提交到公开仓库。
+
 2026-12-07：checkpoint codec 增加显式 opt-in 的 UCP3 controller 状态段。只有同时
 提供 `checkpoint_state_schema`、`checkpoint_export_state()` 和
 `checkpoint_import_state()` 的 controller 才能捕获状态；状态使用受限 canonical

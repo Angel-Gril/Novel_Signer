@@ -1,0 +1,53 @@
+{
+  "evidence_label": "Sample verified",
+  "evidence_kind": "Controller-bound pre-SVC checkpoint capture",
+  "schema": "vm9-native-171-pre-first-unpermitted-svc-checkpoint-20261208-v1",
+  "input_provenance": {
+    "Metasec_sha256": "712384bd0e310fded0ae9b6441c2a264dd356dfaf1ef42d2ebc3c790fdd9269c",
+    "Bionic_sha256": "d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db"
+  },
+  "controller": {
+    "identity": "tomato-native-reader-20261206",
+    "version": "suffix-pre-first-unpermitted-svc-v1",
+    "checkpoint_format": "UCP2",
+    "controller_bound_at_capture": true,
+    "controller_state_serialized": false,
+    "controller_state_restored": false,
+    "resumable": false
+  },
+  "boundary": {
+    "observation_stop_before": "0x286e10",
+    "pc_offset": "0x271dbc",
+    "instruction": "010000d4",
+    "svc_number": 169,
+    "svc_name": "gettimeofday",
+    "entered_svc_handler": false,
+    "handler_reads": 0,
+    "main_svc_delta": 0,
+    "target_suffix_svc_executed": false,
+    "current_native_suffix_return_verified": false
+  },
+  "ledger": {
+    "allocator_event_count": 723,
+    "allocator_ledger_sha256": "15859e449c0daa0c2e7bc92f64ee11ace86f5f2e4d7fcf1d95be087e66fc1f78"
+  },
+  "checkpoint": {
+    "region_count": 11,
+    "compressed_size": 1771207,
+    "compressed_sha256": "e0dcbe8399617bdb06a313cb71584e2b8030fd2a759333735cdabdbb3d91ebac",
+    "private_artifact": true
+  },
+  "claims": {
+    "pre_first_unpermitted_svc_cpu_and_mapping_capture_verified": true,
+    "direct_post_digest_resume_verified": false,
+    "fifth_main_image_svc_executed": false,
+    "target_suffix_svc_executed": false,
+    "complete_standalone_signer_verified": false,
+    "online_acceptance_verified": false
+  },
+  "limitations": [
+    "The checkpoint stores CPU and mappings plus ledger/boundary digests; allocator/JNI Python state is not serialized.",
+    "Restoration requires a matching controller and does not provide an independent cross-process continuation.",
+    "The capture stops before the first unpermitted main-image SVC, so it does not reach +0x286ec8."
+  ]
+}
