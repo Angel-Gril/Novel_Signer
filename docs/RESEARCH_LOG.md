@@ -33,6 +33,10 @@ Metasec ELF 一起重跑静态 suffix verifier 成功（214 个指令字、2 个
 `source_fingerprints` 不一致拒绝；绕过该冻结校验执行当前 `run()` 的 fresh replay
 在约 116 MB 工作集时未产出边界报告，随后停止以避免资源继续累积。因此匹配 provider
 已解决，但第五个 SVC、当前 suffix 返回和完整 signer 仍没有 native runtime 证据。
+随后在临时 worktree 中尝试按冻结指纹拼接历史源码：context verifier 来自提交
+`382db26`，suffix owner `vm9_request_transform.py` 来自 `0204c81`；更早的配置
+suffix owner 还要求 `71cc2a72…` 指纹，该文件版本不在现有 Git 历史中。混合源码仍在
+祖先 evidence 校验阶段停止，因此没有生成新的动态 SVC 或 suffix 返回证据。
 
 同日使用当前 `checkpoint_codec` 对私有 callback-53 UCP2 checkpoint 做只读兼容性验证：
 压缩哈希 `56d8440ef716961c91e3e55670d0be78df77c8db60e482c993557316acf4d9a7` 与元数据一致，
