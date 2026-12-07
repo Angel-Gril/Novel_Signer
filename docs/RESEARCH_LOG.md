@@ -21,6 +21,12 @@ context、清理新映射并回滚 controller，超过上限则在导入前拒�
 未实现 controller 状态导入接口的 UCP2 恢复仍只能在并发突变时安全拒绝并回滚 CPU；
 它无法回滚外部 Python controller 本身，因此不宣称无状态 controller 的全局事务原子性。
 
+2026-12-07：尝试用工作区外的 `libmetasec_ml_71332.so` 和私有运行目录
+`libc.so` 重放静态 suffix verifier。Metasec 哈希与证据要求一致，Bionic 哈希为
+`78d745c10b5765230482dd19c73cbe66e567a34877194f0a393e73e4eac468f7`，而该证据要求
+`d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db`；verifier 因 fresh
+ELF binding 不一致而拒绝。该结果是版本 provenance 阻断，不是 suffix native 行为结论。
+
 2026-12-07：checkpoint codec 现在把恢复结果分成 controller 校验和 controller
 状态恢复两层。checkpoint 元数据及 `restore_cpu()` 返回值明确标记
 `controller_state_restored=false`、`resumable=false`；`bind_controller()` 仍只校验
