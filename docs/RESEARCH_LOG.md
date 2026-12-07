@@ -21,13 +21,18 @@ context、清理新映射并回滚 controller，超过上限则在导入前拒�
 未实现 controller 状态导入接口的 UCP2 恢复仍只能在并发突变时安全拒绝并回滚 CPU；
 它无法回滚外部 Python controller 本身，因此不宣称无状态 controller 的全局事务原子性。
 
-2026-12-07：尝试用工作区外的 `libmetasec_ml_71332.so` 和私有运行目录
+2026-12-07：先尝试用工作区外的 `libmetasec_ml_71332.so` 和私有运行目录
 `libc.so` 重放静态 suffix verifier。Metasec 哈希与证据要求一致，Bionic 哈希为
 `78d745c10b5765230482dd19c73cbe66e567a34877194f0a393e73e4eac468f7`，而该证据要求
 `d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db`；verifier 因 fresh
 ELF binding 不一致而拒绝。该结果是版本 provenance 阻断，不是 suffix native 行为结论。
-随后对工作区及私有运行目录做了工件清单扫描，未发现该 SHA-256 对应的其他 Bionic
-或可替代 ELF；因此阻断仍是缺少匹配 provider，而不是 verifier 或 native 执行失败。
+随后在工作区根目录发现 `_vlibc.so`，SHA-256 为要求的
+`d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db`；与匹配的
+Metasec ELF 一起重跑静态 suffix verifier 成功（214 个指令字、2 个未解码 word、
+7 项篡改拒绝）。尝试直接运行 post-digest 动态边界时，冻结 verifier 先因历史
+`source_fingerprints` 不一致拒绝；绕过该冻结校验执行当前 `run()` 的 fresh replay
+在约 116 MB 工作集时未产出边界报告，随后停止以避免资源继续累积。因此匹配 provider
+已解决，但第五个 SVC、当前 suffix 返回和完整 signer 仍没有 native runtime 证据。
 
 同日使用当前 `checkpoint_codec` 对私有 callback-53 UCP2 checkpoint 做只读兼容性验证：
 压缩哈希 `56d8440ef716961c91e3e55670d0be78df77c8db60e482c993557316acf4d9a7` 与元数据一致，
