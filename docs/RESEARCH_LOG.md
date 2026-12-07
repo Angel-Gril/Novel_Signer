@@ -17,6 +17,13 @@ destructor registration 增量为 1，Java dispatch 仍为显式 synthetic NULL-
 173 返回 17，均保持 descriptor、SP、X19-X29 和账本约束。该链最终仍停在 VM resume 前，
 没有把 NULL callback 替换成伪造目标，也没有宣称完整 suffix return、signer 或线上接受。
 
+继续复核 getppid 之后的 VM 链：thread-pointer callback（2269 指令点）、JNI provider
+（1887 指令点、8 项 native controls）、locked getter（1804 指令点）、string constructor
+（771 指令点）、tree pointer（987 指令点）、string destructor（2374 指令点）均返回。
+三次 default-string constructor、post-defaults string/u32 lookup/destructor 也分别返回；
+identifier seed boundary、fopen failure 和 formatter return 均通过 native controls 与 rollback
+校验。所有这些运行仍在各自 VM resume 前停止，current native suffix return 仍未验证。
+
 2026-12-08：**Sample verified**：使用匹配的 Metasec/Bionic（哈希分别为
 `712384bd0e310fded0ae9b6441c2a264dd356dfaf1ef42d2ebc3c790fdd9269c` 和
 `d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db`）运行当前
