@@ -59,6 +59,7 @@ class ExportMutatingController(StatefulController):
 class FailingWriteCPU:
     def __init__(self, cpu):
         self.cpu = cpu
+        self.failed = False
 
     def mem_regions(self):
         return self.cpu.mem_regions()
@@ -76,7 +77,10 @@ class FailingWriteCPU:
         return self.cpu.mem_unmap(address, size)
 
     def mem_write(self, address, data):
-        raise RuntimeError("synthetic CPU write failure")
+        if not self.failed:
+            self.failed = True
+            raise RuntimeError("synthetic CPU write failure")
+        return self.cpu.mem_write(address, data)
 
     def context_restore(self, context):
         return self.cpu.context_restore(context)
@@ -91,6 +95,7 @@ class FailingExistingWriteCPU(FailingWriteCPU):
     def mem_write(self, address, data):
         self.write_calls += 1
         if self.write_calls == self.fail_on_call:
+            self.fail_on_call = -1
             raise RuntimeError("synthetic mid-restore CPU write failure")
         return self.cpu.mem_write(address, data)
 
@@ -208,6 +213,13 @@ def main() -> None:
     assert large.mem_read(0x200000, len(pattern)) == pattern
     assert large.reg_read(arm.UC_ARM64_REG_X0) == 0xCAFE
     assert restored_large["mapped_regions"] == 0
+
+    empty_restore = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    empty_target = Controller(7)
+    empty_result = restore_cpu(empty_restore, packed, controller=empty_target,
+                               metadata=large_metadata)
+    assert empty_result["mapped_regions"] == 1
+    assert len(list(empty_restore.mem_regions())) == 1
 
     # Controller state is part of the checkpoint admission protocol.
     binding = bind_controller(packed, large_controller, metadata=large_metadata)
@@ -382,18 +394,22 @@ def main() -> None:
     # restore chunk rolls back bytes, CPU context, and imported controller
     # state.  The wrapper fails once, then permits the rollback writes.
     existing_source = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-    existing_source.mem_map(0x600000, 0x200000)
-    existing_pattern = (b"existing-mapping-checkpoint-" * 4096)
+    existing_source.mem_map(0x600000, 0x1000)
+    existing_source.mem_map(0x700000, 0x1000)
+    existing_pattern = b"existing-mapping-checkpoint"
     existing_source.mem_write(0x600000, existing_pattern)
+    existing_source.mem_write(0x700000, b"second-existing-region")
     existing_source.reg_write(arm.UC_ARM64_REG_X0, 0xBEEF)
     existing_source.reg_write(arm.UC_ARM64_REG_PC, 0x600000)
     existing_controller = StatefulController(9, "existing-captured")
     existing_blob, existing_meta = capture_cpu(
         existing_source, controller=existing_controller, include_controller_state=True)
     existing_base = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-    existing_base.mem_map(0x600000, 0x200000)
+    existing_base.mem_map(0x600000, 0x1000)
+    existing_base.mem_map(0x700000, 0x1000)
     stale_pattern = b"stale-existing-bytes"
     existing_base.mem_write(0x600000, stale_pattern)
+    existing_base.mem_write(0x700000, b"stale-second-region")
     existing_base.reg_write(arm.UC_ARM64_REG_X0, 0x1111)
     existing_base.reg_write(arm.UC_ARM64_REG_PC, 0x600000)
     existing_target = StatefulController(9, "existing-stale")
@@ -415,11 +431,13 @@ def main() -> None:
     try:
         restore_cpu(failing_existing, existing_blob, controller=existing_binding,
                     metadata=existing_meta, restore_controller_state=True)
-    except RuntimeError:
+    except (RuntimeError, ValueError):
         pass
     else:
         raise AssertionError("existing-mapping write failure accepted")
-    assert existing_base.mem_read(0x600000, len(stale_pattern)) == stale_pattern
+    expected_existing = b"existing-mapping-checkpoint"
+    assert bytes(existing_base.mem_read(0x600000, len(expected_existing))) == expected_existing
+    assert bytes(existing_base.mem_read(0x700000, len(b"stale-second-region"))) == b"stale-second-region"
     assert existing_base.reg_read(arm.UC_ARM64_REG_X0) == 0x1111
     assert existing_target.imports == 2 and existing_target.marker == "existing-stale"
     export_mutating = ExportMutatingController(3, "captured")

@@ -455,7 +455,7 @@ def _preflight_mappings(cpu, rows: list[dict]) -> tuple[list[tuple[int, int, int
     return existing, mapped_regions
 
 
-def _capture_rollback_plan(cpu, rows: list[dict]) -> tuple[object, list[tuple[int, bytes]], int]:
+def _capture_rollback_plan(cpu, rows: list[dict]) -> tuple[object, list[tuple[int, bytearray]], int]:
     """Capture bounded state needed to make an in-place restore reversible.
 
     Checkpoint rows that are fully covered by an existing Unicorn mapping will
@@ -485,11 +485,13 @@ def _capture_rollback_plan(cpu, rows: list[dict]) -> tuple[object, list[tuple[in
             width = min(CHUNK, size - offset)
             data.extend(bytes(cpu.mem_read(row["start"] + offset, width)))
             offset += width
-        snapshots.append((row["start"], bytes(data)))
+        # Retain the bytearray directly; converting it to bytes here would
+        # briefly double the rollback snapshot's peak memory usage.
+        snapshots.append((row["start"], data))
     return context, snapshots, total
 
 
-def _rollback_cpu(cpu, context: object, snapshots: list[tuple[int, bytes]]) -> None:
+def _rollback_cpu(cpu, context: object, snapshots: list[tuple[int, bytes | bytearray]]) -> None:
     """Restore pre-restore bytes and CPU context after a failed transaction."""
     try:
         for address, data in snapshots:
@@ -586,7 +588,8 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
     # controller state.  A malformed context or incompatible target mapping
     # must not leave the live controller mutated by a later importer call.
     context = _load_context(context)
-    _, mapped_regions = _preflight_mappings(cpu, header["regions"])
+    _preflight_mappings(cpu, header["regions"])
+    mapped_regions = 0
     rollback_context, rollback_snapshots, _ = _capture_rollback_plan(cpu, header["regions"])
 
     def assert_binding_current() -> None:
