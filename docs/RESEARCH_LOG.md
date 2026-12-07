@@ -30,6 +30,11 @@ counter/free、MD5 delete 和 scope leave 均通过当前 ELF/Bionic verifier。
 helper、atomic/sixth/seventh/eighth numeric fields 与 CRC constructor 也完成复核。所有新增段均
 保留显式 provider 和 rollback 约束，仍未取得完整 native suffix return 或 signer 结果。
 
+post-CRC JSON continuation 也已复核：JSON suffix window 完成 3 callbacks，field-flow 完成 2
+suffix callbacks，format5 完成 1 formatted string，随后创建 9 个 JSON children 和 1 个 numeric
+string。各段的损坏证据拒绝、native controls 与 allocator/ownership 约束通过；当前完整 suffix
+return、standalone signer 和线上接受仍未验证。
+
 2026-12-08：**Sample verified**：使用匹配的 Metasec/Bionic（哈希分别为
 `712384bd0e310fded0ae9b6441c2a264dd356dfaf1ef42d2ebc3c790fdd9269c` 和
 `d2376df6d2ac3e0213f85e3614c4c7ad1d28c84c44926058d5c1b95c855563db`）运行当前
