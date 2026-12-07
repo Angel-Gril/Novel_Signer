@@ -115,6 +115,13 @@ class MutatingReadCPU:
         return data
 
 
+class MutatingRestoreReadCPU(MutatingReadCPU):
+    """Mutate controller state while restore snapshots an existing mapping."""
+
+    def __init__(self, cpu, controller):
+        super().__init__(cpu, controller)
+
+
 class PickleSentinel:
     calls = 0
 
@@ -390,6 +397,19 @@ def main() -> None:
     existing_base.reg_write(arm.UC_ARM64_REG_X0, 0x1111)
     existing_base.reg_write(arm.UC_ARM64_REG_PC, 0x600000)
     existing_target = StatefulController(9, "existing-stale")
+    existing_binding = bind_controller(existing_blob, existing_target, metadata=existing_meta)
+    mutating_restore = MutatingRestoreReadCPU(existing_base, existing_target)
+    try:
+        restore_cpu(mutating_restore, existing_blob, controller=existing_binding,
+                    metadata=existing_meta, restore_controller_state=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("controller mutation during restore snapshot accepted")
+    assert existing_target.imports == 0 and existing_target.events == 10
+
+    # Rebind after the intentional mutation for the write-failure transaction.
+    existing_target.events = 9
     existing_binding = bind_controller(existing_blob, existing_target, metadata=existing_meta)
     failing_existing = FailingExistingWriteCPU(existing_base, fail_on_call=2)
     try:
