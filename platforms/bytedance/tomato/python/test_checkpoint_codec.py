@@ -105,6 +105,18 @@ class FailingUnmapCPU(FailingWriteCPU):
         raise RuntimeError("synthetic mapping cleanup failure")
 
 
+class FailingContextCPU(FailingWriteCPU):
+    def __init__(self, cpu):
+        super().__init__(cpu)
+        self.context_failures = 1
+
+    def context_restore(self, context):
+        if self.context_failures:
+            self.context_failures -= 1
+            raise RuntimeError("synthetic context restore failure")
+        return self.cpu.context_restore(context)
+
+
 class MutatingReadCPU:
     def __init__(self, cpu, controller):
         self.cpu = cpu
@@ -406,6 +418,20 @@ def main() -> None:
     else:
         raise AssertionError("mapping cleanup failure was hidden")
     assert cleanup_target.imports == 2 and cleanup_target.marker == "cleanup"
+    context_base = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    context_cpu = FailingContextCPU(context_base)
+    context_cpu.failed = True
+    context_target = StatefulController(3, "context-failure")
+    context_binding = bind_controller(state_blob, context_target, metadata=state_meta)
+    try:
+        restore_cpu(context_cpu, state_blob, controller=context_binding,
+                    metadata=state_meta, restore_controller_state=True)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("context restore failure accepted")
+    assert context_target.imports == 2 and context_target.marker == "context-failure"
+    assert list(context_base.mem_regions()) == []
 
     # Existing mappings must be transactional too: a failure on the second
     # restore chunk rolls back bytes, CPU context, and imported controller
