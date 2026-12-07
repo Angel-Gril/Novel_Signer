@@ -17,6 +17,7 @@ controller 在整个 CPU context/映射读取期间发生变化也会使捕获�
 限制的原始字节和 CPU context；写入或 context 恢复失败会回写这些字节、恢复
 context、清理新映射并回滚 controller，超过上限则在导入前拒绝恢复。读取这份
 回滚快照期间若 controller 发生变化，也会在导入前拒绝恢复。
+新建映射的 `mem_unmap()` 清理失败也会显式报告为恢复回滚失败，不再静默吞掉残留地址空间。
 
 2026-12-07：checkpoint codec 现在把恢复结果分成 controller 校验和 controller
 状态恢复两层。checkpoint 元数据及 `restore_cpu()` 返回值明确标记
