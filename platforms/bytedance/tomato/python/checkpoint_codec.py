@@ -677,18 +677,24 @@ def restore_cpu(cpu, compressed: bytes, *, controller: object | ControllerBindin
             _rollback_cpu(cpu, rollback_context, rollback_snapshots)
         except Exception as rollback_exc:
             rollback_error = rollback_exc
+        unmap_error = None
         for row in reversed(newly_mapped):
             try:
                 cpu.mem_unmap(row["start"], row["size"])
-            except Exception:
-                pass
-        if rollback_error is not None:
+            except Exception as unmap_exc:
+                if unmap_error is None:
+                    unmap_error = unmap_exc
+        if rollback_error is not None or unmap_error is not None:
             if rollback_controller is not None:
                 try:
                     rollback_controller()
                 except Exception as rollback_controller_exc:
                     raise ValueError("CPU and controller rollback failed") from rollback_controller_exc
-            raise rollback_error from exc
+            if rollback_error is not None and unmap_error is not None:
+                raise ValueError("CPU restore rollback and mapping cleanup failed") from unmap_error
+            if rollback_error is not None:
+                raise rollback_error from exc
+            raise ValueError("CPU restore mapping cleanup failed") from unmap_error
         if rollback_controller is not None:
             try:
                 rollback_controller()

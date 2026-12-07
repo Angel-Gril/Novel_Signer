@@ -100,6 +100,11 @@ class FailingExistingWriteCPU(FailingWriteCPU):
         return self.cpu.mem_write(address, data)
 
 
+class FailingUnmapCPU(FailingWriteCPU):
+    def mem_unmap(self, address, size):
+        raise RuntimeError("synthetic mapping cleanup failure")
+
+
 class MutatingReadCPU:
     def __init__(self, cpu, controller):
         self.cpu = cpu
@@ -389,6 +394,18 @@ def main() -> None:
         raise AssertionError("CPU write failure accepted")
     assert failing_target.imports == 2 and failing_target.marker == "stale-write"
     assert list(failing_base.mem_regions()) == []
+    cleanup_base = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
+    cleanup_cpu = FailingUnmapCPU(cleanup_base)
+    cleanup_target = StatefulController(3, "cleanup")
+    cleanup_binding = bind_controller(state_blob, cleanup_target, metadata=state_meta)
+    try:
+        restore_cpu(cleanup_cpu, state_blob, controller=cleanup_binding,
+                    metadata=state_meta, restore_controller_state=True)
+    except ValueError as exc:
+        assert "mapping cleanup failed" in str(exc)
+    else:
+        raise AssertionError("mapping cleanup failure was hidden")
+    assert cleanup_target.imports == 2 and cleanup_target.marker == "cleanup"
 
     # Existing mappings must be transactional too: a failure on the second
     # restore chunk rolls back bytes, CPU context, and imported controller
