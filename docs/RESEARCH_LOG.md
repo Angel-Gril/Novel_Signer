@@ -51,7 +51,8 @@ checkpoint 完成两阶段绑定、CPU/映射恢复并执行 wrapper/target。�
 320 个 live allocations。该结果证明的是绑定 ledger/boundary 摘要的受控恢复
 与 callback-53 执行；allocator/JNI Python 对象图没有序列化，不能推出无父链
 replay 独立续跑、完整父级投影、当前 suffix 返回或完整 signer。公开 suffix
-verifier 的 `current_native_suffix_return_verified` 等结论保持不变。
+verifier 的 `current_native_suffix_return_verified` 等结论保持不变。公开摘要见
+[`callback53_controlled_checkpoint_restore_20261206.json`](../platforms/bytedance/tomato/evidence/callback53_controlled_checkpoint_restore_20261206.json)。
 
 2026-12-06：新增 **Static only** suffix continuation 记录。验证器从真实 ELF
 绑定 `+0x286e10` 后的 selector/bridge 和第五个主镜像 SVC `+0x286ec8`

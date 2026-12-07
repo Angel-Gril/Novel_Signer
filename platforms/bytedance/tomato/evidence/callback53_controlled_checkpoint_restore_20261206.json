@@ -1,0 +1,40 @@
+{
+  "evidence_label": "Sample verified",
+  "evidence_kind": "Controlled checkpoint restore",
+  "current_callback": 53,
+  "checkpoint_format": "UCP2",
+  "controller_identity": "tomato-native-reader-20261206",
+  "controller_version": "callback53-context-v1",
+  "checkpoint_sha256": "56d8440ef716961c91e3e55670d0be78df77c8db60e482c993557316acf4d9a7",
+  "preflight": {
+    "valid": true,
+    "region_count": 11,
+    "controller_bound": true,
+    "controller_state_serialized": false,
+    "controller_state_restored": false,
+    "resumable": false
+  },
+  "restore": {
+    "restored": true,
+    "mapped_regions": 0,
+    "execution_after_restore": false,
+    "mapping_note": "The replay environment already contained the 11 checkpoint regions."
+  },
+  "callback53": {
+    "wrapper_offset": "0x2885d0",
+    "target_offset": "0x248344",
+    "wrapper_entries": 1,
+    "target_entries": 1,
+    "instruction_observation_count": 156,
+    "native_write_count": 28,
+    "return_pc": "0x16aa4c",
+    "x0": 325940176,
+    "sp_restored": true,
+    "x19_x29_restored": true,
+    "report_sha256": "a67ddf72e8a18b52daf92430d9394f3c5c70e0d64da1ebaf43a045a699ec521"
+  },
+  "parent_projection_verified": false,
+  "current_suffix_native_return_verified": false,
+  "online_acceptance_verified": false,
+  "limitation": "The run used a matching live replay controller bound to the checkpoint ledger and boundary; allocator/JNI Python state was not serialized, so this is not an independent cross-process resume or complete parent-chain projection."
+}
