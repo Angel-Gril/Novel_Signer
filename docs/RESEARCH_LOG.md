@@ -19,6 +19,16 @@ realtime `clock_gettime` provider，独立毫秒转换和 descriptor 8 字节结
 仍未验证。脱敏摘要见 [`vm9_native_171_post_json_memcpy_clock_twelfth_dynamic_20261208.json`](../platforms/bytedance/tomato/evidence/vm9_native_171_post_json_memcpy_clock_twelfth_dynamic_20261208.json)，
 离线校验器为 [`verify_vm9_native_171_post_json_memcpy_clock_twelfth_dynamic_20261208.py`](../platforms/bytedance/tomato/python/verify_vm9_native_171_post_json_memcpy_clock_twelfth_dynamic_20261208.py)。
 
+2026-12-08：**Sample verified**：在同一受控回放中执行第十三条 protobuf size callback
+`+0x2889c4 -> +0x2a3378`。原始 callback 返回并在 descriptor `+16` 处完成一次精确 8 字节
+结果写入；观察到 7,987 个指令点、384 次写入、5 个 message、104 个字段描述、47 个输入区间，
+并使用 22 次继承的 strlen 服务。独立的有界 wire size 与 native 返回值及 descriptor 结果一致，
+protobuf schema、字符串和输入区间在返回时保持，bytes payload 未被 size observer 解引用；没有
+新增分配或显式服务。下一条 callback 为 `+0x2889e0 -> +0x248dd8` 字符串填充入口，wrapper/target
+代码匹配原始库，但第二参数当前未映射，因此按策略停在 VM call 前。当前 native suffix return、
+完整 standalone signer 和线上接受仍未验证。脱敏摘要见 [`vm9_native_171_post_json_memcpy_clock_protobuf_size_dynamic_20261208.json`](../platforms/bytedance/tomato/evidence/vm9_native_171_post_json_memcpy_clock_protobuf_size_dynamic_20261208.json)，
+离线校验器为 [`verify_vm9_native_171_post_json_memcpy_clock_protobuf_size_dynamic_20261208.py`](../platforms/bytedance/tomato/python/verify_vm9_native_171_post_json_memcpy_clock_protobuf_size_dynamic_20261208.py)。
+
 2026-12-08：**Sample verified**：在匹配 Metasec/Bionic 版本上重跑了现有动态后续链。
 gettimeofday syscall 169 已执行并返回，随机 getter `+0x26cc8c` 通过原始 wrapper 返回，
 随后 VM 间接 callback 解析到 `+0x32a444`；共享 reader 返回后，连续 8 个 reader callback
