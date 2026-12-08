@@ -10,6 +10,15 @@ realtime `clock_gettime` provider，独立毫秒转换和 descriptor 8 字节结
 脱敏摘要见 [`vm9_native_171_post_json_memcpy_clock_continuation_dynamic_20261208.json`](../platforms/bytedance/tomato/evidence/vm9_native_171_post_json_memcpy_clock_continuation_dynamic_20261208.json)，
 离线校验器为 [`verify_vm9_native_171_post_json_memcpy_clock_continuation_dynamic_20261208.py`](../platforms/bytedance/tomato/python/verify_vm9_native_171_post_json_memcpy_clock_continuation_dynamic_20261208.py)。
 
+2026-12-08：**Sample verified**：在同一受控回放中继续执行第十二条 callback。原始
+`+0x2884d8 -> +0x347f60` memcpy adapter 复制 16 字节并返回，983 个指令观察点、73 个
+写入观察点，源、目标、descriptor、锁和 JSON 状态保持，未新增分配或显式服务；仍使用继承的
+显式 PLT byte-copy provider，匹配 libc memcpy body 未执行。下一条 callback 已解析为
+`+0x2889c4 -> +0x2a3378`，但按边界策略尚未进入；wrapper/target 代码与原始库匹配，参数已映射
+但未与保留对象或已跟踪分配关联。当前 native suffix return、完整 standalone signer 和线上接受
+仍未验证。脱敏摘要见 [`vm9_native_171_post_json_memcpy_clock_twelfth_dynamic_20261208.json`](../platforms/bytedance/tomato/evidence/vm9_native_171_post_json_memcpy_clock_twelfth_dynamic_20261208.json)，
+离线校验器为 [`verify_vm9_native_171_post_json_memcpy_clock_twelfth_dynamic_20261208.py`](../platforms/bytedance/tomato/python/verify_vm9_native_171_post_json_memcpy_clock_twelfth_dynamic_20261208.py)。
+
 2026-12-08：**Sample verified**：在匹配 Metasec/Bionic 版本上重跑了现有动态后续链。
 gettimeofday syscall 169 已执行并返回，随机 getter `+0x26cc8c` 通过原始 wrapper 返回，
 随后 VM 间接 callback 解析到 `+0x32a444`；共享 reader 返回后，连续 8 个 reader callback
