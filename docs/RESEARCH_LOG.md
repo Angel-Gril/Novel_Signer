@@ -1,5 +1,15 @@
 # Checkpoint log
 
+2026-12-08：**Sample verified**：从已验证的十节点 JSON/字符串构造边界继续执行三条原始 callback。
+第九条和第十条均为 `+0x347f60` memcpy adapter，分别复制 64 和 296 字节并返回；源、目标、
+descriptor、锁和 JSON 状态保持，第二条目标是已析构构造对象复用的栈存储，二者均使用显式 PLT
+byte-copy provider，匹配 libc memcpy body 未执行。第十一条 `+0x26cc60` 返回，执行一次继承的
+realtime `clock_gettime` provider，独立毫秒转换和 descriptor 8 字节结果写入通过，真实 OS clock
+和匹配 libc clock body 未执行。三条 callback 均恢复 caller 状态且没有新增 SVC/JNI/provider。
+下一停点为第十二条 `+0x347f60`，尚未进入。完整 suffix return、standalone signer 和线上接受仍未验证。
+脱敏摘要见 [`vm9_native_171_post_json_memcpy_clock_continuation_dynamic_20261208.json`](../platforms/bytedance/tomato/evidence/vm9_native_171_post_json_memcpy_clock_continuation_dynamic_20261208.json)，
+离线校验器为 [`verify_vm9_native_171_post_json_memcpy_clock_continuation_dynamic_20261208.py`](../platforms/bytedance/tomato/python/verify_vm9_native_171_post_json_memcpy_clock_continuation_dynamic_20261208.py)。
+
 2026-12-08：**Sample verified**：在匹配 Metasec/Bionic 版本上重跑了现有动态后续链。
 gettimeofday syscall 169 已执行并返回，随机 getter `+0x26cc8c` 通过原始 wrapper 返回，
 随后 VM 间接 callback 解析到 `+0x32a444`；共享 reader 返回后，连续 8 个 reader callback

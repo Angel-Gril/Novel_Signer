@@ -1,0 +1,89 @@
+{
+  "schema": "vm9-native-171-post-json-memcpy-clock-continuation-dynamic-20261208-v1",
+  "evidence_label": "Sample verified",
+  "parent_chain": {
+    "json_numeric_parent_verified": true,
+    "ten_node_json_append_verified": true,
+    "cstring_constructor_verified": true,
+    "source_values_or_hashes_exported": false,
+    "allocation_contents_exported": false,
+    "native_snapshot_used_as_model_input": false
+  },
+  "callbacks": [
+    {
+      "index": 9,
+      "wrapper_offset": "0x2884d8",
+      "target_offset": "0x347f60",
+      "returned": true,
+      "instruction_observations": 2063,
+      "native_write_observations": 150,
+      "copy_length": 64,
+      "copy_equal_at_return": true,
+      "destination_reused_retired_stack_storage": true,
+      "destination_disjoint_from_live_allocations": true,
+      "matching_libc_memcpy_body_executed": false,
+      "provider": "inherited explicit PLT byte-copy service",
+      "allocator_event_delta": 0,
+      "caller_state_restored": true,
+      "retained_json_and_mutex_preserved": true
+    },
+    {
+      "index": 10,
+      "wrapper_offset": "0x2884d8",
+      "target_offset": "0x347f60",
+      "returned": true,
+      "instruction_observations": 4723,
+      "native_write_observations": 321,
+      "copy_length": 296,
+      "copy_equal_at_return": true,
+      "destination_is_previous_destroyed_constructor_object": true,
+      "constructor_payload_freed_before_entry": true,
+      "destination_disjoint_from_live_allocations": true,
+      "matching_libc_memcpy_body_executed": false,
+      "provider": "inherited explicit PLT byte-copy service",
+      "allocator_event_delta": 0,
+      "caller_state_restored": true,
+      "retained_json_and_mutex_preserved": true
+    },
+    {
+      "index": 11,
+      "wrapper_offset": "0x28876c",
+      "target_offset": "0x26cc60",
+      "returned": true,
+      "instruction_observations": 3058,
+      "native_write_observations": 211,
+      "clock_provider_calls": 1,
+      "clock_id_realtime": true,
+      "milliseconds_conversion_verified": true,
+      "descriptor_result_write_width": 8,
+      "descriptor_changed_only_at_result": true,
+      "real_os_clock_or_matching_libc_clock_body_executed": false,
+      "allocator_event_delta": 0,
+      "caller_state_restored": true,
+      "retained_json_and_mutex_preserved": true
+    }
+  ],
+  "next_boundary": {
+    "callsite_offset": "0x16aa48",
+    "wrapper_offset": "0x2884d8",
+    "target_offset": "0x347f60",
+    "callback_executed": false,
+    "unknown_callback_policy": "stop before VM call"
+  },
+  "providers": {
+    "new_providers": [],
+    "new_svc_events": [],
+    "new_jni_effects": [],
+    "memcpy_body": "explicit PLT byte-copy service; matching libc body not executed",
+    "clock": "inherited explicit clock_gettime provider",
+    "real_art_jvm_execution": false,
+    "android_execution": false,
+    "complete_standalone_signer_verified": false,
+    "online_acceptance_verified": false
+  },
+  "private_capture_sha256": {
+    "callback_9": "20721f4c59fdf7dd80fe62c07c88e269795e2db5b0327e7f3fe76e165c0f37d5",
+    "callback_10": "3e01b210ce6467b56ca5006a51cb43d684cb4f28f5a19b0de49182c58f44730c",
+    "callback_11": "cf41a7e692b72984f2c4646ad12d0e56e1421ead5d81a54ed961ea8ffacc1b8b"
+  }
+}
